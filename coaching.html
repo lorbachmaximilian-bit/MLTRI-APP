@@ -242,6 +242,7 @@ textarea{min-height:84px;resize:vertical}
   }
   f.addEventListener("change",update);update();
 
+  const REF=(new URLSearchParams(location.search).get("ref")||sessionStorage.getItem("trisys:ref")||"").replace(/[^A-Za-z0-9]/g,"").slice(0,12).toUpperCase();if(REF)sessionStorage.setItem("trisys:ref",REF);
   fetch(FN,{headers:{apikey:SB_KEY}}).then(r=>r.json()).then(j=>{
     if(!j.ok||!j.promo||!j.promo.active)return;promo=j.promo;
     $("promoTitle").textContent=promo.title;$("promoText").textContent=promo.text;
@@ -264,7 +265,7 @@ textarea{min-height:84px;resize:vertical}
     const body={name:v("name"),email:v("email").toLowerCase(),password:f.elements.password.value,phone:v("phone"),package:pkg,
       months:pkg==="race"?null:+f.elements.months.value,fueling_addon:pkg==="online"&&f.elements.fueling_addon.checked,extras,
       goal:v("goal"),race_date:v("race_date"),level:v("level"),hours:v("hours"),devices:v("devices"),message:v("message"),
-      accept_terms:true,accept_privacy:true,early_start:f.elements.early_start.checked,website:v("website")};
+      accept_terms:true,accept_privacy:true,early_start:f.elements.early_start.checked,website:v("website"),ref_code:REF};
     let j={};
     try{const r=await fetch(FN,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY},body:JSON.stringify(body)});j=await r.json().catch(()=>({}))}
     catch(err){j={error:"Keine Internetverbindung."}}

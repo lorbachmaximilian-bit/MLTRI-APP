@@ -78,6 +78,7 @@ Deno.serve(async (req) => {
       goal: clip(b.goal, 300), race_date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.race_date || "")) ? b.race_date : "",
       level: clip(b.level, 60), hours: clip(b.hours, 40), devices: clip(b.devices, 200), message: clip(b.message, 1500),
       price_note: priceNote(pkg, months, addon), early_start: b.early_start === true,
+      ref_code: clip(String(b.ref_code || "").replace(/[^A-Za-z0-9]/g, ""), 12),
     },
   });
   if (e2 || !res) {
