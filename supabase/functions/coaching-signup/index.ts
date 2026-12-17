@@ -87,5 +87,5 @@ Deno.serve(async (req) => {
   if (userId && res.coach_id) {
     await sb.from("coach_clients").insert({ coach_id: res.coach_id, client_id: userId, name });
   }
-  return json({ ok: true, promo: res.promo === true, account });
+  return json({ ok: true, promo: res.promo === true, founding: res.founding === true, percent: res.percent, months: res.months, account });
 });

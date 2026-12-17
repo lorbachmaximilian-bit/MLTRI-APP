@@ -103,6 +103,7 @@ begin
 end;
 $$;
 revoke all on function public.coaching_signup_insert(jsonb) from public, anon, authenticated;
+grant execute on function public.coaching_signup_insert(jsonb) to service_role;
 
 -- Für den Coach in der App: seine Anmeldungen
 create or replace function public.my_signups()
@@ -134,4 +135,4 @@ revoke all on function public.set_signup_status(bigint, text, text) from public,
 grant execute on function public.set_signup_status(bigint, text, text) to authenticated;
 
 -- Go-live: Coach eintragen (Maximilians Nutzer-ID aus coaches)
--- insert into public.coaching_settings (id, coach_id) select 1, user_id from public.coaches limit 1 on conflict (id) do nothing;
+insert into public.coaching_settings (id, coach_id) select 1, user_id from public.coaches limit 1 on conflict (id) do nothing;

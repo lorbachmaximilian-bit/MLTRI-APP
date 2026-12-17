@@ -115,7 +115,7 @@ textarea{min-height:84px;resize:vertical}
       <li><b>Was ich von dir brauche:</b> ehrliche Rückmeldung, schnelle Info bei Verletzung oder Krankheit und Zugriff auf deine Trainingsdaten (z. B. über intervals.icu).</li>
       <li><b>Erreichbarkeit:</b> Anfragen beantworte ich werktags innerhalb von 24 Stunden.</li>
       <li><b>Ausrüstung:</b> Eine GPS-Uhr mit Herzfrequenz reicht. Leistungsmesser sind hilfreich, aber kein Muss.</li>
-      <li><b>Aktionen:</b> Ein Gratis-Monat aus einer App-Aktion wird nach der Mindestlaufzeit angerechnet (der letzte Monat der gewählten Laufzeit ist kostenlos) und gilt nur, solange Plätze frei sind.</li>
+      <li><b>Aktionen:</b> Ein Gratis-Monat aus der App-Aktion gilt ab 6 Monaten Laufzeit; kostenlos ist der letzte Monat der gewählten Laufzeit. Der Founding-Athletes-Rabatt gilt für die ersten 3 Monate. Beides gilt nur, solange Plätze frei sind, und lässt sich nicht kombinieren.</li>
     </ul></div></details>
   <details id="widerruf"><summary>Widerrufsbelehrung</summary><div>
     <p><b>Widerrufsrecht.</b> Du hast das Recht, binnen vierzehn Tagen ohne Angabe von Gründen den Coaching-Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses.
@@ -214,14 +214,18 @@ textarea{min-height:84px;resize:vertical}
     const pkg=f.elements.package.value,m=+f.elements.months.value,addon=f.elements.fueling_addon.checked;
     $("monthsBox").hidden=pkg==="race";$("addonBox").hidden=pkg!=="online";$("xRaceBox").hidden=pkg==="race";
     document.querySelectorAll("[data-m]").forEach(s=>s.hidden=pkg!=="online");
-    const gift=promo&&promo.active&&pkg!=="race";
+    const act=promo&&promo.active&&pkg!=="race";
+    const gift=act&&promo.kind==="gratis",fnd=act&&(promo.kind==="founding"||(gift&&promo.next&&m<promo.min_months));
+    const pct=promo&&(promo.kind==="founding"?promo:promo.next)||{};
     document.querySelectorAll("[data-g]").forEach(s=>s.textContent=gift&&+s.dataset.g>=promo.min_months?"+1 Monat gratis":"");
     let t="";
     if(pkg==="online"){const p=PRICE[m]+(addon?29:0);
       t=`<b>${p} € pro Monat</b> · ${m} Monate Laufzeit${addon?" (inkl. Fueling-Add-on)":""}`;
-      if(gift&&m>=promo.min_months)t+=`<br>🎁 Mit der Aktion zahlst du nur ${m-1} von ${m} Monaten: <b>${(m-1)*p} € statt ${m*p} €</b>`;}
+      if(gift&&m>=promo.min_months)t+=`<br>🎁 Mit der Aktion zahlst du nur ${m-1} von ${m} Monaten: <b>${(m-1)*p} € statt ${m*p} €</b>`;
+      else if(fnd){const k=Math.min(pct.months,m),d=Math.round(p*(100-pct.percent))/100;t+=`<br>🎁 Founding-Rabatt: die ersten ${k} Monate <b>${d.toLocaleString("de-DE")} € statt ${p} €</b>`;}}
     else if(pkg==="fueling"){t=`<b>49–59 € pro Monat</b> · ${m} Monate Laufzeit, genauer Preis im Erstgespräch`;
-      if(gift&&m>=promo.min_months)t+=`<br>🎁 Mit der Aktion ist ein Monat gratis.`;}
+      if(gift&&m>=promo.min_months)t+=`<br>🎁 Mit der Aktion ist ein Monat gratis.`;
+      else if(fnd)t+=`<br>🎁 Founding-Rabatt: ${pct.percent} % auf die ersten ${pct.months} Monate.`;}
     else t=`<b>179–229 € einmalig</b>, genauer Preis im Erstgespräch`;
     t+=`<br><span class="fine">Bis zum Erstgespräch entstehen keine Kosten.</span>`;
     $("sum").innerHTML=t;
@@ -232,6 +236,8 @@ textarea{min-height:84px;resize:vertical}
     if(!j.ok||!j.promo||!j.promo.active)return;promo=j.promo;
     $("promoTitle").textContent=promo.title;$("promoText").textContent=promo.text;
     $("promoLeft").textContent=`Noch ${promo.left} von ${promo.slots} Plätzen frei`+(promo.until?` · bis ${new Date(promo.until).toLocaleDateString("de-DE")}`:"");
+    if(promo.next){const n=document.createElement("div");n.style.cssText="margin-top:8px;font-size:.9rem";
+      n.textContent=`Danach: ${promo.next.slots} Plätze mit ${promo.next.percent} % Founding-Rabatt auf die ersten ${promo.next.months} Monate.`;$("promo").append(n)}
     $("promo").hidden=false;update();
   }).catch(()=>{});
 
@@ -257,6 +263,7 @@ textarea{min-height:84px;resize:vertical}
     // Erfolg
     $("dName").textContent=body.name.split(" ")[0];
     if(j.promo){$("dPromo").textContent="🎁 Du hast dir einen Platz in der Aktion gesichert: 1 Monat gratis.";$("dPromo").hidden=false}
+    else if(j.founding){$("dPromo").textContent=`🎁 Du bist Founding Athlete: ${j.percent||15} % Rabatt auf die ersten ${j.months||3} Monate.`;$("dPromo").hidden=false}
     const pk={online:"Online-Coaching",fueling:"Fueling-Coaching",race:"Renntag-Fueling-Paket"}[pkg];
     $("wa").href="https://wa.me/"+WA+"?text="+encodeURIComponent(`Hi Maximilian, ich habe mich gerade in der App für ${pk}${body.months?" ("+body.months+" Monate)":""} angemeldet. Wann passt dir ein kurzes Erstgespräch? – ${body.name}`);
     if(j.account==="new"){$("dAcc").textContent="Dein App-Zugang ist angelegt. Du bist gleich angemeldet.";
