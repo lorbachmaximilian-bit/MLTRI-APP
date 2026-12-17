@@ -264,7 +264,7 @@ table.ex td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:t
 <div class="wrap">
   <header class="top">
     <div class="logo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#c9a227" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15c2-2 3-2 5 0s3 2 5 0 3-2 5 0 2 1 3 1"/><path d="M6 9l3-4 3 4 3-4 3 4"/></svg></div>
-    <div><h1>ML Tri Training</h1><p>Weg zur 70.3 unter 4 h · 20.06.2027</p></div>
+    <div><h1>ML Tri Training</h1><p id="goalline"></p></div>
     <div class="status" id="status"></div>
   </header>
   <div id="banner"></div>
@@ -285,7 +285,7 @@ table.ex td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:t
 (function(){
 "use strict";
 // ---------- State ----------
-const DEFAULT_SETTINGS={ftp:270,weight:70,runThr:15.0,runEasy:12.0,css:"",ftpHistory:[]};
+const DEFAULT_SETTINGS={goal:"",ftp:270,weight:70,runThr:15.0,runEasy:12.0,css:"",ftpHistory:[]};
 const S={settings:{...DEFAULT_SETTINGS},workouts:new Map(),plan:new Map(),log:[],
   view:"plan",weekStart:mondayOf(new Date()),db:null,dl:null,ready:false,logRange:28,logTab:"list",statsWeek:mondayOf(new Date()),feedback:[]};
 const SPORTS={bike:"Rad",run:"Laufen",swim:"Schwimmen",strength:"Kraft",other:"Sonstiges"};
@@ -717,6 +717,7 @@ function renderProfile(){
   const z=[["Z1 Regeneration",0,55],["Z2 Grundlage",56,75],["Z3 Tempo",76,87],["Sweet Spot",88,94],["Z4 Schwelle",95,105],["Z5 VO2max",106,120]];
   return `<h2 style="font-size:1.05rem;margin-bottom:10px">Profil &amp; Zonen</h2>
   <form class="card" id="pform">
+    <label>Mein Ziel (steht oben unter dem Namen)</label><input name="goal" maxlength="80" placeholder="z. B. 70.3 unter 4 h · 20.06.2027" value="${esc(s.goal||"")}">
     <div class="grid2"><div><label>FTP (W)</label><input name="ftp" type="number" inputmode="numeric" value="${esc(s.ftp)}"></div>
     <div><label>Gewicht (kg)</label><input name="weight" type="number" step="0.1" inputmode="decimal" value="${esc(s.weight)}"></div>
     <div><label>Laufschwelle (km/h)</label><input name="runThr" type="number" step="0.1" inputmode="decimal" value="${esc(s.runThr)}"></div>
@@ -730,7 +731,7 @@ function renderProfile(){
   <div class="card"><div class="list">${z.map(([n,a,b],i)=>`<div class="row between"><span class="row"><i style="width:12px;height:12px;border-radius:3px;background:var(--z${i+1})"></i>${n}</span><span class="num">${wattsOf(a)}–${wattsOf(b)} W</span></div>`).join("")}</div></div>
   <h3 class="sectiontitle">FTP-Verlauf</h3>
   <div class="card">${chart||'<div class="tag">Ab zwei Werten erscheint hier der Verlauf.</div>'}
-  ${hist.length?`<div class="list" style="margin-top:8px">${hist.slice().reverse().map(x=>`<div class="row between"><span class="num">${fmtDate(parseIso(x.date))}${parseIso(x.date).getFullYear()}</span><b class="num">${x.ftp} W · ${(x.ftp/s.weight).toFixed(2)} W/kg</b></div>`).join("")}</div>`:""}</div>`}
+  ${hist.length?`<div class="list" style="margin-top:8px">${hist.slice().reverse().map(x=>`<div class="row between"><span class="num">${fmtDate(parseIso(x.date))}${parseIso(x.date).getFullYear()}</span><b class="num">${x.ftp} W · ${(x.ftp/s.weight).toFixed(2)} W/kg</b></div>`).join("")}</div>`:""}</div>${renderAccount()}`}
 
 // ---------- Ernährung ----------
 function tmin(t){const m=String(t||"").match(/^(\d{1,2}):(\d{2})/);return m?(+m[1]*60+ +m[2]):null}
@@ -1099,10 +1100,60 @@ async function exportWorkout(w){
   try{await S.dl.save({filename:base+".zip",data:zip});toast("Export gespeichert")}
   catch(e){if(e&&e.code==="declined")return;toast(e&&e.code==="rate_limited"?"Bitte kurz warten und erneut versuchen":"Export nicht möglich")}}
 
+// ---------- Garmin / intervals.icu + Konto (nur in der Supabase-App) ----------
+function renderAccount(){
+  let h="";
+  if(window.triIntervals){const st=S.icu;
+    const line=!st?"prüfe …":st.connected?`<b style="color:var(--bike)">Verbunden</b>`:st.coachKey?`<b>Verbunden</b> (über den Coach-Schlüssel)`:"Noch nicht verbunden";
+    const last=st&&st.last?`<div class="tag" style="margin-top:4px">Letzter Abgleich: ${esc(new Date(st.last).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}))}</div>`:"";
+    const err=st&&st.error?`<div class="tag" style="margin-top:4px;color:var(--danger,#b3261e)">Problem: ${esc(st.error)}</div>`:"";
+    h+=`<h3 class="sectiontitle">Garmin-Uhr (über intervals.icu)</h3>
+    <form class="card" id="icuform"><div class="row between"><span>Status</span><span>${line}</span></div>${last}${err}
+      <label style="margin-top:10px">intervals.icu API-Schlüssel</label>
+      <input name="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${st&&st.connected?"gespeichert – zum Ändern neu eingeben":"Schlüssel einfügen"}">
+      <div class="btns"><button class="btn" type="submit">Speichern</button>${st&&st.connected?`<button class="btn ghost" type="button" id="icuoff">Trennen</button>`:""}</div>
+      <p class="tag" style="margin:10px 0 0">So geht's: intervals.icu öffnen → Settings → ganz unten „Developer Settings“ → API Key kopieren. In intervals.icu einmal Garmin verbinden (Settings → Garmin, „Upload planned workouts“ an). Dann landen deine geplanten Einheiten der nächsten 14 Tage alle 30 Minuten automatisch auf der Uhr. Der Schlüssel wird nur gespeichert und lässt sich nicht wieder anzeigen.</p>
+    </form>`}
+  const co=S.coach;
+  if(window.triCoach&&window.triCoach.info&&co&&co.coach){
+    const link=co.code?location.origin+location.pathname.replace(/[^/]*$/,"")+"?code="+encodeURIComponent(co.code):"";
+    h+=`<h3 class="sectiontitle">Meine Kunden</h3><div class="card">
+      <div class="row between"><span>Einladungscode</span><b class="num">${co.code?esc(co.code):"–"}</b></div>
+      <div class="btns">${co.code?`<button class="btn gold" type="button" id="invshare">Einladung teilen</button>`:""}<button class="btn ghost" type="button" id="invnew">${co.code?"Neuer Code":"Code erzeugen"}</button></div>
+      <p class="tag" style="margin:10px 0 0">Wer sich mit deinem Code registriert, erscheint hier. Ein neuer Code macht den alten ungültig, bestehende Kunden bleiben.</p>
+      <div class="list" style="margin-top:10px">${(co.clients||[]).length?co.clients.map(c=>`<div class="row between"><span><b>${esc(c.name)}</b><br><span class="tag">${esc(c.email)}</span></span><button class="btn sm" type="button" data-client="${esc(c.id)}">Ansehen</button></div>`).join(""):`<div class="tag">Noch keine Kunden.</div>`}</div>
+      ${link?`<input type="hidden" id="invlink" value="${esc(link)}">`:""}</div>`}
+  if(window.triLogout)h+=`<h3 class="sectiontitle">Konto</h3><div class="card"><button class="btn ghost" type="button" id="logout">Abmelden</button>
+    <p class="tag" style="margin:10px 0 0">Beim Abmelden wird der Speicher auf diesem Gerät geleert. Deine Daten bleiben online.</p></div>`;
+  return h}
+async function loadCoach(){try{const i=await window.triCoach.info();S.coach=i.coach?{...i,clients:await window.triCoach.clients()}:i}catch(e){S.coach={coach:false}}if(S.view==="profile")render()}
+async function loadIcu(){try{S.icu=await window.triIntervals.status()}catch(e){S.icu={connected:false,error:"Status nicht abrufbar"}}if(S.view==="profile")render()}
+function bindAccount(){
+  if(window.triIntervals&&S.icu===undefined){S.icu=null;loadIcu()}
+  if(window.triCoach&&window.triCoach.info&&S.coach===undefined){S.coach=null;loadCoach()}
+  document.querySelectorAll("[data-client]").forEach(b=>b.onclick=()=>window.triCoach.view(b.dataset.client));
+  const nw=document.getElementById("invnew");
+  if(nw)nw.onclick=async()=>{if(S.coach.code&&!confirm("Neuen Code erzeugen? Der alte gilt dann nicht mehr."))return;
+    try{await window.triCoach.newCode();loadCoach()}catch(e){toast("Ging nicht, bitte nochmal")}};
+  const sh=document.getElementById("invshare");
+  if(sh)sh.onclick=async()=>{const link=document.getElementById("invlink").value;
+    const text=`Hier ist deine Einladung zur ML Tri Training App. Öffne den Link, registriere dich, Code: ${S.coach.code}\n${link}`;
+    try{if(navigator.share){await navigator.share({title:"ML Tri Training",text});return}}catch(e){if(e&&e.name==="AbortError")return}
+    try{await navigator.clipboard.writeText(text);toast("Einladung kopiert")}catch(e){prompt("Kopieren:",text)}};
+  const f=document.getElementById("icuform");
+  if(f)f.onsubmit=async e=>{e.preventDefault();const k=new FormData(f).get("key").trim();if(!k){toast("Bitte Schlüssel einfügen");return}
+    try{await window.triIntervals.save(k);toast("Gespeichert, Abgleich läuft");window.triIntervals.syncNow().then(loadIcu);loadIcu()}
+    catch(err){toast(navigator.onLine?"Schlüssel sieht nicht richtig aus":"Keine Internetverbindung")}};
+  const off=document.getElementById("icuoff");
+  if(off)off.onclick=async()=>{if(!confirm("Garmin-Abgleich trennen? Schon gesendete Einheiten bleiben in intervals.icu."))return;
+    try{await window.triIntervals.save("");toast("Getrennt");loadIcu()}catch(e){toast("Ging nicht, bitte nochmal")}};
+  const lo=document.getElementById("logout");
+  if(lo)lo.onclick=()=>{if(confirm("Abmelden?"))window.triLogout()}}
+
 // ---------- Profile save ----------
 function bindProfile(){const f=document.getElementById("pform");if(!f)return;
   f.onsubmit=e=>{e.preventDefault();const fd=new FormData(f);const n=clone(S.settings);
-    const ftp=+fd.get("ftp")||n.ftp;n.weight=+fd.get("weight")||n.weight;n.runThr=+fd.get("runThr")||n.runThr;n.runEasy=+fd.get("runEasy")||n.runEasy;n.css=fd.get("css").trim();
+    const ftp=+fd.get("ftp")||n.ftp;n.weight=+fd.get("weight")||n.weight;n.runThr=+fd.get("runThr")||n.runThr;n.runEasy=+fd.get("runEasy")||n.runEasy;n.css=fd.get("css").trim();n.goal=String(fd.get("goal")||"").trim();
     n.ftpHistory=n.ftpHistory||[];if(ftp!==n.ftp||!n.ftpHistory.length){const today=iso(new Date());n.ftpHistory=n.ftpHistory.filter(x=>x.date!==today);n.ftpHistory.push({date:today,ftp})}
     n.ftp=ftp;saveSettings(n);toast("Profil gespeichert")}}
 
@@ -1135,7 +1186,7 @@ document.getElementById("main").addEventListener("click",e=>{
   else if(a==="sprev"){S.statsWeek=addDays(S.statsWeek,-7);render()}
   else if(a==="snext"){S.statsWeek=addDays(S.statsWeek,7);render()}
 });
-const _render=render;render=function(){_render();if(S.view==="profile")bindProfile();
+const _render=render;render=function(){_render();const gl=document.getElementById("goalline");if(gl)gl.textContent=S.settings.goal||"";if(S.view==="profile"){bindProfile();bindAccount()}
   if(S.view==="workouts"){const q=document.getElementById("libq");if(q){q.oninput=()=>{S.lib.q=q.value;clearTimeout(q._t);q._t=setTimeout(()=>{const pos=q.selectionStart;render();const n=document.getElementById("libq");n.focus();n.setSelectionRange(pos,pos)},250)}}
     const so=document.getElementById("libsort");if(so)so.onchange=()=>{S.lib.sort=so.value;render()}}};
 render();connect();
