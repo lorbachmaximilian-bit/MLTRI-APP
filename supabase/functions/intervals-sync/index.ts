@@ -11,13 +11,14 @@
 //   ?days=14      wie viele Tage ab heute
 //   ?force=1      alles neu senden, auch wenn unverändert
 //   ?inspect=1    Ergebnis von intervals.icu in docs sync/inspect ablegen
+//   ?laps=1       Runden der Aktivitäten der letzten 3 Tage (neu) in die Tagebuch-Einträge schreiben
 //   ?wellness_from=YYYY-MM-DD  Gesundheitsdaten ab diesem Tag holen (Nachladen der Historie)
 // Außerdem: Gesundheitsdaten (Ruhepuls, HRV, Schlaf, Schritte …) der letzten 7 Tage → health/<datum>,
 //   einmal am Tag die letzten 400 Tage (intervals.icu holt von Garmin höchstens ein Jahr Historie).
 // Außerdem: fertige Aktivitäten (Garmin → intervals.icu) der letzten 3 Tage landen im Tagebuch (log/...).
 // Ohne Login: gleicht nur ab und gibt keine Plandaten preis.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { sportOf, toLog, type Activity } from "./activities.ts";
+import { sportOf, toLaps, toLog, type Activity } from "./activities.ts";
 import { toEvent, type IcuEvent, type Profile, type Session, type Workout } from "./convert.ts";
 
 const API = "https://intervals.icu/api/v1/athlete/0";
@@ -41,7 +42,7 @@ const hash = async (s: string) =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))))
     .slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
 
-type Opts = { dry: boolean; only: string; force: boolean; inspect: boolean; days: number; wellnessFrom: string };
+type Opts = { dry: boolean; only: string; force: boolean; inspect: boolean; days: number; wellnessFrom: string; laps: boolean };
 
 // Plan eines Nutzers als intervals.icu-Termine
 async function buildEvents(sb: SupabaseClient, uid: string, from: string, to: string, doneIds?: Set<string>): Promise<IcuEvent[]> {
@@ -78,10 +79,35 @@ type Icu = (path: string, init?: RequestInit) => Promise<any>;
 
 // Aktivitäten (Garmin → intervals.icu) ins Tagebuch: mit der Plan-Einheit verknüpfen, Einheit abhaken.
 // Selbst eingetragene Tagebuch-Einträge werden nie überschrieben.
-async function importActivities(sb: SupabaseClient, uid: string, icu: Icu, from: string, done: Record<string, string>) {
+const lapsOf = async (icu: Icu, a: Activity, sport: string) => {
+  try {
+    const r = await icu(`https://intervals.icu/api/v1/activity/${a.id}/intervals`);
+    return toLaps(r?.icu_intervals, sport);
+  } catch (_) { return []; } // Runden sind nett, aber kein Grund für einen Fehler
+};
+
+async function importActivities(sb: SupabaseClient, uid: string, icu: Icu, from: string, done: Record<string, string>, relaps = false) {
   const imported: string[] = [];
   const back = addDays(from, -3);
   const acts = ((await icu(`/activities?oldest=${back}&newest=${from}`)) || []) as Activity[];
+  if (relaps) {
+    // Runden für schon eingetragene Aktivitäten nachtragen (auch in selbst angelegten Einträgen nur das Feld laps)
+    for (const a of acts) {
+      const sport = sportOf(a);
+      if (!a?.id || !sport) continue;
+      const { data: rows } = await sb.from("docs").select("path,data").eq("user_id", uid).eq("deleted", false)
+        .like("path", "log/%").eq("data->>activityId", a.id).limit(1);
+      const row = rows && rows[0];
+      if (!row) continue;
+      const laps = await lapsOf(icu, a, sport);
+      if (!laps.length) continue;
+      const { error } = await sb.from("docs").upsert({ user_id: uid, path: row.path, data: { ...row.data, laps }, deleted: false },
+        { onConflict: "user_id,path" });
+      if (error) throw error;
+      imported.push(row.path.slice(4) + " (Runden)");
+    }
+    return imported;
+  }
   const todoActs = acts.filter((a) => a?.id && sportOf(a) && !done[a.id]);
   if (todoActs.length) {
     const evs = ((await icu(`/events?oldest=${back}&newest=${from}&category=WORKOUT`)) || []) as
@@ -106,13 +132,15 @@ async function importActivities(sb: SupabaseClient, uid: string, icu: Icu, from:
           .like("path", "log/%").eq("data->>date", date).eq("data->>sport", sport).limit(1);
         if (same && same.length) { done[a.id] = date; continue; }
       }
-      const entry = toLog(a, sport, sid, sess?.title || "");
+      const entry: Record<string, unknown> = toLog(a, sport, sid, sess?.title || "");
+      const laps = await lapsOf(icu, a, sport);
+      if (laps.length) entry.laps = laps;
       const { data: ex } = await sb.from("docs").select("data,deleted").eq("user_id", uid).eq("path", `log/${entry.id}`).maybeSingle();
       if (!ex || ex.deleted || !ex.data || ex.data.src === "intervals") {
         const { error } = await sb.from("docs").upsert({ user_id: uid, path: `log/${entry.id}`, data: entry, deleted: false },
           { onConflict: "user_id,path" });
         if (error) throw error;
-        imported.push(entry.id);
+        imported.push(entry.id as string);
       }
       if (sess && !sess.done) {
         sess.done = true;
@@ -159,7 +187,7 @@ async function importWellness(sb: SupabaseClient, uid: string, icu: Icu, oldest:
 async function syncUser(sb: SupabaseClient, uid: string, key: string, o: Opts) {
   const auth = "Basic " + btoa("API_KEY:" + key);
   const icu = async (path: string, init: RequestInit = {}) => {
-    const r = await fetch(API + path, {
+    const r = await fetch(path.startsWith("http") ? path : API + path, {
       ...init,
       headers: { Authorization: auth, "Content-Type": "application/json", ...(init.headers || {}) },
     });
@@ -213,7 +241,7 @@ async function syncUser(sb: SupabaseClient, uid: string, key: string, o: Opts) {
     }
 
     // 3. Fertige Aktivitäten der letzten Tage ins Tagebuch holen
-    const imported = o.only ? [] : await importActivities(sb, uid, icu, from, done);
+    const imported = o.only ? [] : await importActivities(sb, uid, icu, from, done, o.laps);
     // Gesundheitsdaten: ein Fehler hier soll den Plan-Abgleich nicht stören
     // Einmal am Tag das letzte Jahr nachziehen (für Historie, die intervals.icu später von Garmin holt), sonst 7 Tage.
     const fullDone = st?.data?.wellnessFull === from;
@@ -230,7 +258,14 @@ async function syncUser(sb: SupabaseClient, uid: string, key: string, o: Opts) {
       const acts = ((await icu(`/activities?oldest=${addDays(from, -1)}&newest=${from}`)) || []) as Record<string, unknown>[];
       const actView = acts.slice(0, 5).map((a) => Object.fromEntries(Object.entries(a).filter(([k, v]) =>
         v !== null && typeof v !== "object" && /^(id|type|name|start_date_local|distance|moving_time|elapsed_time|average_heartrate|max_heartrate|icu_average_watts|icu_weighted_avg_watts|calories|icu_training_load|paired_event_id|source|average_cadence)$/.test(k))));
-      await sb.from("docs").upsert({ user_id: uid, path: "sync/inspect", data: { at: new Date().toISOString(), view, acts: actView }, deleted: false },
+      let ivSample: unknown = null;
+      if (acts.length) {
+        try {
+          const r = await icu(`https://intervals.icu/api/v1/activity/${acts[0].id}/intervals`);
+          ivSample = { keys: Object.keys(r || {}), n: r?.icu_intervals?.length, first: (r?.icu_intervals || []).slice(0, 3) };
+        } catch (e) { ivSample = String((e as Error).message || e).slice(0, 300); }
+      }
+      await sb.from("docs").upsert({ user_id: uid, path: "sync/inspect", data: { at: new Date().toISOString(), view, acts: actView, ivSample }, deleted: false },
         { onConflict: "user_id,path" });
     }
 
@@ -253,6 +288,7 @@ Deno.serve(async (req) => {
     force: url.searchParams.get("force") === "1",
     inspect: url.searchParams.get("inspect") === "1",
     days: Math.min(Math.max(parseInt(url.searchParams.get("days") || "14") || 14, 1), 42),
+    laps: url.searchParams.get("laps") === "1",
     wellnessFrom: /^\d{4}-\d\d-\d\d$/.test(url.searchParams.get("wellness_from") || "") ? url.searchParams.get("wellness_from")! : "",
   };
   let onlyUser = url.searchParams.get("user") || "";
