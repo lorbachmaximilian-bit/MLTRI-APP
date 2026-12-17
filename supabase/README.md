@@ -1,6 +1,6 @@
 # Tri-App mit Supabase – Entwurf
 
-Stand 17.12.2026. Noch nichts davon ist live; index.html im Repo bleibt unverändert, bis Maximilian zustimmt.
+Stand 17.12.2026: Supabase-Projekt mltri-app (Frankfurt) angelegt, Schema eingespielt. Auf diesem Branch ist der Lader schon index.html und die bisherige App app.html; live erst nach Merge in main.
 
 ## Idee in einem Satz
 `index.html` auf GitHub Pages wird ein kleiner, fester **Lader**: Anmeldung, Datenabgleich mit Supabase, Offline-Cache. Die eigentliche App (heutige index.html) liegt als Text in der Tabelle `app_versions` und wird vom Lader gestartet. Neue App-Versionen spielt Claude per SQL ein, ohne GitHub-Upload.
