@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Coaching buchen – ML Tri Coaching</title>
+<meta name="description" content="Triathlon-Coaching mit Maximilian Lorbach direkt in der ML Tri Training App buchen.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#00432A">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tri Training">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+:root{--green:#00432A;--green-2:#0b5c3c;--gold:#c9a227;--gold-soft:#f5ecd2;--ink:#17231d;--muted:#5a6a61;--line:#dfe6e1;--bg:#f4f6f3;--surface:#fff}
+body{margin:0;font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--green)}
+.hero{background:var(--green);color:#fff;padding:calc(22px + env(safe-area-inset-top,0)) 18px 26px;text-align:center}
+.hero img{width:72px;height:72px;border-radius:18px;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.hero h1{font-size:1.6rem;line-height:1.2;margin:12px 0 6px;text-wrap:balance}
+.hero p{margin:0 auto;max-width:440px;opacity:.88}
+.hero .quote{margin-top:12px;font-style:italic;color:var(--gold)}
+.wrap{max-width:620px;margin:0 auto;padding:0 16px calc(40px + env(safe-area-inset-bottom,0))}
+.promo{background:var(--gold);color:var(--green);border-radius:14px;padding:14px 16px;margin:-14px 0 18px;position:relative;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.promo b{display:block;font-size:1.05rem}
+.promo .left{display:inline-block;margin-top:6px;background:var(--green);color:#fff;border-radius:99px;padding:2px 10px;font-size:.85rem;font-weight:700}
+h2{font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:26px 0 10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.steps{display:grid;gap:8px;counter-reset:s;padding:0;margin:0;list-style:none}
+.steps li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px 10px 48px;position:relative;counter-increment:s}
+.steps li::before{content:counter(s);position:absolute;left:12px;top:10px;width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.85rem}
+.pk{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.pk h3{margin:0;font-size:1rem}.pk .pr{font-weight:700;color:var(--green);white-space:nowrap}
+.pk+p{margin:4px 0 0;color:var(--muted);font-size:.92rem}
+details{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;padding:0 14px}
+summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";float:right;color:var(--muted)}details[open] summary::after{content:"–"}
+details>div{padding-bottom:12px;font-size:.93rem}details ul{padding-left:20px;margin:6px 0}
+form .card{display:grid;gap:10px}
+label{font-weight:600;font-size:.9rem}
+input,select,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:84px;resize:vertical}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;background:#fff}
+.opt input{width:auto;margin:4px 0 0}
+.opt:has(input:checked){border-color:var(--green);background:#eef5f0}
+.opt small{display:block;color:var(--muted);font-weight:400}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg label{border:1.5px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center;cursor:pointer;background:#fff;font-weight:600}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){border-color:var(--green);background:var(--green);color:#fff}
+.seg small{display:block;font-weight:400;font-size:.8rem}
+.seg label .gift{display:block;font-size:.72rem;color:var(--gold);font-weight:700}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:.92rem}
+.check input{width:auto;margin:4px 0 0;flex:none}
+.sum{background:var(--gold-soft);border-radius:12px;padding:12px 14px;font-size:.95rem}
+.sum b{color:var(--green)}
+.btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:var(--gold);color:var(--green);font:700 16px Inter,system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer;margin-top:8px}
+.btn.green{background:var(--green);color:#fff}
+.btn:disabled{opacity:.6}
+.msg{min-height:1.3em;color:#b3261e;font-size:.92rem;margin-top:6px}
+.fine{font-size:.82rem;color:var(--muted)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+[hidden]{display:none!important}
+.ok{text-align:center}.ok .big{font-size:2.6rem}
+</style>
+</head>
+<body>
+<header class="hero">
+  <img src="icon-180.png" alt="">
+  <h1>Coaching mit Maximilian</h1>
+  <p>Individueller Triathlon-Trainingsplan, persönliches Feedback zu jeder Einheit und dein Renntag-Plan, direkt hier in der App.</p>
+  <p class="quote">„Kein Algorithmus. Ein Coach, der selbst an der Startlinie steht.“</p>
+</header>
+
+<main class="wrap">
+  <div class="promo" id="promo" hidden><b id="promoTitle"></b><span id="promoText"></span><br><span class="left" id="promoLeft"></span></div>
+
+  <div id="page">
+  <h2>Über mich</h2>
+  <div class="card">Maximilian Lorbach aus Willich bei Düsseldorf. Seit sieben Jahren Ausdauersportler, Top 20 bei der PTO T100 in London.
+    Mein Schwerpunkt: Pacing, Fueling und die Planung deines Renntags. Jede Einheit kommentiere ich persönlich.</div>
+
+  <h2>So läuft's</h2>
+  <ol class="steps">
+    <li><b>Anmelden</b> hier in der App. Kostet nichts und verpflichtet noch zu nichts.</li>
+    <li><b>Kennenlernen</b> im kostenlosen 15-Minuten-Gespräch. Wir gehen den Coaching-Vertrag gemeinsam durch.</li>
+    <li><b>Trainingsplan</b> individuell abgestimmt, direkt in deiner App und auf deiner Uhr.</li>
+    <li><b>Begleitung</b> mit laufender Anpassung, Check-ins und Feedback zu jeder Einheit, bis zum Pacing- und Fueling-Plan für den Renntag.</li>
+  </ol>
+
+  <h2>Angebot</h2>
+  <div class="card"><div class="pk"><h3>Online-Coaching Swim, Bike, Run</h3><span class="pr">ab 79 €/Monat</span></div>
+    <p>Individueller Plan, laufende Anpassung, Check-ins. 3 Monate 99 €, 6 Monate 89 €, 12 Monate 79 € pro Monat.</p></div>
+  <div class="card"><div class="pk"><h3>Fueling-Add-on</h3><span class="pr">+29 €/Monat</span></div>
+    <p>Laufende Ernährungsstrategie, nicht nur für den Renntag. Nur zusammen mit dem Trainingsplan.</p></div>
+  <div class="card"><div class="pk"><h3>Fueling-Coaching pur</h3><span class="pr">49–59 €/Monat</span></div>
+    <p>Ernährungsbegleitung ohne Trainingsplan.</p></div>
+  <div class="card"><div class="pk"><h3>Renntag-Fueling-Paket</h3><span class="pr">179–229 € einmalig</span></div>
+    <p>Individueller Verpflegungs- und Pacing-Plan mit Timeline für deinen Wettkampf.</p></div>
+  <div class="card"><div class="pk"><h3>Vor-Ort-Einheit</h3><span class="pr">55–70 €</span></div>
+    <p>60 bis 90 Minuten Technik- oder Intervalltraining im Raum Willich, Termine nach Absprache.</p></div>
+  <p class="fine">Alle Preise sind Endpreise. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet. Preisspannen klären wir im Erstgespräch.</p>
+
+  <h2>Vertrag und Bedingungen</h2>
+  <details id="terms"><summary>Vertragsbedingungen</summary><div>
+    <ul>
+      <li><b>Zustandekommen:</b> Deine Anmeldung hier ist eine Anfrage. Der Coaching-Vertrag kommt erst zustande, wenn wir uns nach dem kostenlosen Erstgespräch beide dafür entscheiden. Den vollständigen Vertrag bekommst du vor Beginn.</li>
+      <li><b>Laufzeit:</b> 3, 6 oder 12 Monate, danach läuft das Coaching monatlich weiter.</li>
+      <li><b>Kündigung:</b> nach der Mindestlaufzeit mit 14 Tagen Frist zum Monatsende. Bei längerer Verletzung oder Krankheit gibt es ein Sonderkündigungsrecht.</li>
+      <li><b>Was ich von dir brauche:</b> ehrliche Rückmeldung, schnelle Info bei Verletzung oder Krankheit und Zugriff auf deine Trainingsdaten (z. B. über intervals.icu).</li>
+      <li><b>Erreichbarkeit:</b> Anfragen beantworte ich werktags innerhalb von 24 Stunden.</li>
+      <li><b>Ausrüstung:</b> Eine GPS-Uhr mit Herzfrequenz reicht. Leistungsmesser sind hilfreich, aber kein Muss.</li>
+      <li><b>Aktionen:</b> Ein Gratis-Monat aus der App-Aktion gilt ab 6 Monaten Laufzeit; kostenlos ist der letzte Monat der gewählten Laufzeit. Der Founding-Athletes-Rabatt gilt für die ersten 3 Monate. Beides gilt nur, solange Plätze frei sind, und lässt sich nicht kombinieren.</li>
+    </ul></div></details>
+  <details id="widerruf"><summary>Widerrufsbelehrung</summary><div>
+    <p><b>Widerrufsrecht.</b> Du hast das Recht, binnen vierzehn Tagen ohne Angabe von Gründen den Coaching-Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses.
+    Um dein Widerrufsrecht auszuüben, musst du mir (Maximilian Lorbach, ML Tri Coaching, Kirchhofstraße 25A, 47877 Willich, kontakt@mltricoaching.de, +49 160 92033873) mittels einer eindeutigen Erklärung (z. B. Brief oder E-Mail) über deinen Entschluss informieren, den Vertrag zu widerrufen. Zur Wahrung der Frist reicht es aus, dass du die Mitteilung vor Ablauf der Frist absendest.</p>
+    <p><b>Folgen des Widerrufs.</b> Wenn du den Vertrag widerrufst, zahle ich dir alle Zahlungen, die ich von dir erhalten habe, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurück, an dem die Mitteilung über deinen Widerruf bei mir eingegangen ist. Dafür verwende ich dasselbe Zahlungsmittel, das du bei der Zahlung eingesetzt hast, es sei denn, wir vereinbaren ausdrücklich etwas anderes. Hast du verlangt, dass das Coaching während der Widerrufsfrist beginnen soll, so hast du mir einen angemessenen Betrag zu zahlen, der dem Anteil der bis zum Widerruf bereits erbrachten Leistungen entspricht.</p></div></details>
+  <details><summary>Datenschutz</summary><div>
+    <p>Mit der Anmeldung speichere ich deine Angaben (Name, Kontakt, Ziele, Trainingsinfos), um das Erstgespräch vorzubereiten und dich zu betreuen. Die Daten liegen bei Supabase in Frankfurt (EU). Die vollständige Datenschutzerklärung findest du auf <a href="https://mltricoaching.de/#datenschutz" target="_blank" rel="noopener">mltricoaching.de</a>.</p></div></details>
+  </div>
+
+  <form id="f" novalidate>
+    <h2>Jetzt anmelden</h2>
+    <div class="card">
+      <label>Was möchtest du buchen?</label>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="package" value="online" checked><span>Online-Coaching Swim, Bike, Run<small>Trainingsplan + Feedback zu jeder Einheit</small></span></label>
+        <label class="opt"><input type="radio" name="package" value="fueling"><span>Fueling-Coaching pur<small>Ernährungsbegleitung ohne Trainingsplan</small></span></label>
+        <label class="opt"><input type="radio" name="package" value="race"><span>Renntag-Fueling-Paket<small>einmalig für einen Wettkampf</small></span></label>
+      </div>
+      <div id="monthsBox">
+        <label>Laufzeit</label>
+        <div class="seg">
+          <label><input type="radio" name="months" value="3"><span>3 Monate</span><small data-m="3"></small><span class="gift" data-g="3"></span></label>
+          <label><input type="radio" name="months" value="6" checked><span>6 Monate</span><small data-m="6"></small><span class="gift" data-g="6"></span></label>
+          <label><input type="radio" name="months" value="12"><span>12 Monate</span><small data-m="12"></small><span class="gift" data-g="12"></span></label>
+        </div>
+      </div>
+      <label class="check" id="addonBox"><input type="checkbox" name="fueling_addon"> Fueling-Add-on dazu (+29 €/Monat)</label>
+      <label class="check"><input type="checkbox" name="x_vorort"> Interesse an Vor-Ort-Einheiten im Raum Willich</label>
+      <label class="check" id="xRaceBox"><input type="checkbox" name="x_renntag"> Interesse am Renntag-Fueling-Paket</label>
+      <div class="sum" id="sum"></div>
+    </div>
+
+    <div class="card">
+      <label for="name">Vor- und Nachname</label><input id="name" name="name" autocomplete="name" required>
+      <label for="email">E-Mail</label><input id="email" name="email" type="email" autocomplete="email" required>
+      <label for="phone">Handy (für das Erstgespräch, freiwillig)</label><input id="phone" name="phone" type="tel" autocomplete="tel">
+    </div>
+
+    <div class="card">
+      <label for="goal">Dein Ziel</label><input id="goal" name="goal" placeholder="z. B. 70.3 Duisburg unter 5 h">
+      <div class="row2">
+        <div><label for="race_date">Wettkampfdatum</label><input id="race_date" name="race_date" type="date"></div>
+        <div><label for="hours">Zeit pro Woche</label><select id="hours" name="hours"><option value="">–</option><option>bis 5 h</option><option>5–8 h</option><option>8–12 h</option><option>über 12 h</option></select></div>
+      </div>
+      <label for="level">Erfahrung</label><select id="level" name="level"><option value="">–</option><option>Einsteiger</option><option>Schon Wettkämpfe gemacht</option><option>Ambitioniert / Langdistanz</option></select>
+      <label for="devices">Uhr / Geräte</label><input id="devices" name="devices" placeholder="z. B. Garmin Forerunner 265, Wattmesser, Rolle">
+      <label for="message">Noch etwas, das ich wissen sollte?</label><textarea id="message" name="message" placeholder="Verletzungen, Arbeitszeiten, Fragen …"></textarea>
+    </div>
+
+    <div class="card">
+      <label for="password">Passwort für deinen App-Zugang</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="mind. 8 Zeichen" required>
+      <p class="fine" style="margin:0">Damit meldest du dich in der App an. Dort findest du nach dem Start deinen Trainingsplan.</p>
+    </div>
+
+    <div class="card">
+      <label class="check"><input type="checkbox" name="accept_terms" required> <span>Ich habe die <a href="#terms" data-open="terms">Vertragsbedingungen</a> und die <a href="#widerruf" data-open="widerruf">Widerrufsbelehrung</a> gelesen.</span></label>
+      <label class="check"><input type="checkbox" name="accept_privacy" required> <span>Ich bin einverstanden, dass meine Angaben für das Coaching gespeichert werden (<a href="https://mltricoaching.de/#datenschutz" target="_blank" rel="noopener">Datenschutz</a>).</span></label>
+      <label class="check"><input type="checkbox" name="early_start"> <span>Das Coaching darf schon vor Ablauf der 14-tägigen Widerrufsfrist starten. (Freiwillig. Bei einem Widerruf zahle ich dann anteilig für die schon erbrachte Leistung.)</span></label>
+      <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <button class="btn" id="go">Anmeldung abschicken</button>
+      <div class="msg" id="msg" role="alert"></div>
+      <p class="fine" style="margin:0">Kostenlos und unverbindlich: Der Vertrag kommt erst nach unserem Erstgespräch zustande.</p>
+    </div>
+    <p class="fine" style="text-align:center">Schon Kunde? <a href="./">Zur Anmeldung in der App</a></p>
+  </form>
+
+  <section id="done" class="ok" hidden>
+    <div class="card" style="margin-top:22px">
+      <div class="big">🎉</div>
+      <h1 style="font-size:1.4rem;margin:6px 0">Danke, <span id="dName"></span>!</h1>
+      <p id="dPromo" hidden style="background:var(--gold);color:var(--green);border-radius:10px;padding:10px;font-weight:700"></p>
+      <p>Deine Anmeldung ist bei mir angekommen. Ich melde mich innerhalb von 24 Stunden (werktags) für unser kostenloses Erstgespräch.</p>
+      <a class="btn green" id="wa" target="_blank" rel="noopener">Erstgespräch per WhatsApp ausmachen</a>
+      <a class="btn" id="toApp" href="./">App öffnen</a>
+      <p class="fine" id="dAcc"></p>
+    </div>
+  </section>
+  <p class="fine" style="text-align:center;margin-top:24px">ML Tri Coaching · Maximilian Lorbach · Kirchhofstraße 25A · 47877 Willich · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a></p>
+</main>
+
+<script>
+(function(){
+  const SB_URL="https://ugfeawsptsrtthjevkha.supabase.co";
+  const SB_KEY="sb_publishable_VLHosoZ6CBAq7hq_WnjLTg_8CDWBrqk";
+  const FN=SB_URL+"/functions/v1/coaching-signup";
+  const WA="4916092033873";
+  const PRICE={3:99,6:89,12:79};
+  const f=document.getElementById("f"),$=id=>document.getElementById(id);
+  let promo=null;
+
+  document.querySelectorAll("[data-m]").forEach(s=>s.textContent=PRICE[s.dataset.m]+" €/Mon.");
+  document.querySelectorAll("[data-open]").forEach(a=>a.onclick=e=>{e.preventDefault();const d=$(a.dataset.open);d.open=true;d.scrollIntoView({behavior:"smooth",block:"start"})});
+
+  function update(){
+    const pkg=f.elements.package.value,m=+f.elements.months.value,addon=f.elements.fueling_addon.checked;
+    $("monthsBox").hidden=pkg==="race";$("addonBox").hidden=pkg!=="online";$("xRaceBox").hidden=pkg==="race";
+    document.querySelectorAll("[data-m]").forEach(s=>s.hidden=pkg!=="online");
+    const act=promo&&promo.active&&pkg!=="race";
+    const gift=act&&promo.kind==="gratis",fnd=act&&(promo.kind==="founding"||(gift&&promo.next&&m<promo.min_months));
+    const pct=promo&&(promo.kind==="founding"?promo:promo.next)||{};
+    document.querySelectorAll("[data-g]").forEach(s=>s.textContent=gift&&+s.dataset.g>=promo.min_months?"+1 Monat gratis":"");
+    let t="";
+    if(pkg==="online"){const p=PRICE[m]+(addon?29:0);
+      t=`<b>${p} € pro Monat</b> · ${m} Monate Laufzeit${addon?" (inkl. Fueling-Add-on)":""}`;
+      if(gift&&m>=promo.min_months)t+=`<br>🎁 Mit der Aktion zahlst du nur ${m-1} von ${m} Monaten: <b>${(m-1)*p} € statt ${m*p} €</b>`;
+      else if(fnd){const k=Math.min(pct.months,m),d=Math.round(p*(100-pct.percent))/100;t+=`<br>🎁 Founding-Rabatt: die ersten ${k} Monate <b>${d.toLocaleString("de-DE")} € statt ${p} €</b>`;}}
+    else if(pkg==="fueling"){t=`<b>49–59 € pro Monat</b> · ${m} Monate Laufzeit, genauer Preis im Erstgespräch`;
+      if(gift&&m>=promo.min_months)t+=`<br>🎁 Mit der Aktion ist ein Monat gratis.`;
+      else if(fnd)t+=`<br>🎁 Founding-Rabatt: ${pct.percent} % auf die ersten ${pct.months} Monate.`;}
+    else t=`<b>179–229 € einmalig</b>, genauer Preis im Erstgespräch`;
+    t+=`<br><span class="fine">Bis zum Erstgespräch entstehen keine Kosten.</span>`;
+    $("sum").innerHTML=t;
+  }
+  f.addEventListener("change",update);update();
+
+  fetch(FN,{headers:{apikey:SB_KEY}}).then(r=>r.json()).then(j=>{
+    if(!j.ok||!j.promo||!j.promo.active)return;promo=j.promo;
+    $("promoTitle").textContent=promo.title;$("promoText").textContent=promo.text;
+    $("promoLeft").textContent=`Noch ${promo.left} von ${promo.slots} Plätzen frei`+(promo.until?` · bis ${new Date(promo.until).toLocaleDateString("de-DE")}`:"");
+    if(promo.next){const n=document.createElement("div");n.style.cssText="margin-top:8px;font-size:.9rem";
+      n.textContent=`Danach: ${promo.next.slots} Plätze mit ${promo.next.percent} % Founding-Rabatt auf die ersten ${promo.next.months} Monate.`;$("promo").append(n)}
+    $("promo").hidden=false;update();
+  }).catch(()=>{});
+
+  f.onsubmit=async e=>{
+    e.preventDefault();const m=t=>$("msg").textContent=t||"";
+    const v=n=>(f.elements[n].value||"").trim();
+    if(!v("name"))return m("Bitte deinen Namen eingeben."),f.elements.name.focus();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("email")))return m("Bitte gültige E-Mail eingeben."),f.elements.email.focus();
+    if(f.elements.password.value.length<8)return m("Das Passwort braucht mindestens 8 Zeichen."),f.elements.password.focus();
+    if(!f.elements.accept_terms.checked||!f.elements.accept_privacy.checked)return m("Bitte Bedingungen und Datenschutz bestätigen.");
+    m("");$("go").disabled=true;$("go").textContent="sende …";
+    const pkg=f.elements.package.value,extras=[];
+    if(f.elements.x_vorort.checked)extras.push("vorort");if(f.elements.x_renntag.checked&&pkg!=="race")extras.push("renntag");
+    const body={name:v("name"),email:v("email").toLowerCase(),password:f.elements.password.value,phone:v("phone"),package:pkg,
+      months:pkg==="race"?null:+f.elements.months.value,fueling_addon:pkg==="online"&&f.elements.fueling_addon.checked,extras,
+      goal:v("goal"),race_date:v("race_date"),level:v("level"),hours:v("hours"),devices:v("devices"),message:v("message"),
+      accept_terms:true,accept_privacy:true,early_start:f.elements.early_start.checked,website:v("website")};
+    let j={};
+    try{const r=await fetch(FN,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY},body:JSON.stringify(body)});j=await r.json().catch(()=>({}))}
+    catch(err){j={error:"Keine Internetverbindung."}}
+    $("go").disabled=false;$("go").textContent="Anmeldung abschicken";
+    if(!j.ok)return m(j.error||"Das hat nicht geklappt. Bitte später nochmal.");
+    // Erfolg
+    $("dName").textContent=body.name.split(" ")[0];
+    if(j.promo){$("dPromo").textContent="🎁 Du hast dir einen Platz in der Aktion gesichert: 1 Monat gratis.";$("dPromo").hidden=false}
+    else if(j.founding){$("dPromo").textContent=`🎁 Du bist Founding Athlete: ${j.percent||15} % Rabatt auf die ersten ${j.months||3} Monate.`;$("dPromo").hidden=false}
+    const pk={online:"Online-Coaching",fueling:"Fueling-Coaching",race:"Renntag-Fueling-Paket"}[pkg];
+    $("wa").href="https://wa.me/"+WA+"?text="+encodeURIComponent(`Hi Maximilian, ich habe mich gerade in der App für ${pk}${body.months?" ("+body.months+" Monate)":""} angemeldet. Wann passt dir ein kurzes Erstgespräch? – ${body.name}`);
+    if(j.account==="new"){$("dAcc").textContent="Dein App-Zugang ist angelegt. Du bist gleich angemeldet.";
+      try{const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true}});await sb.auth.signInWithPassword({email:body.email,password:body.password})}catch(err){}}
+    else if(j.account==="exists")$("dAcc").textContent="Mit dieser E-Mail gibt es schon einen App-Zugang. Melde dich mit deinem bisherigen Passwort an.";
+    $("page").hidden=true;f.hidden=true;$("promo").hidden=true;$("done").hidden=false;scrollTo(0,0);
+  };
+  if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>

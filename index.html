@@ -21,6 +21,8 @@ input,button{width:100%;box-sizing:border-box;padding:12px;margin:6px 0;border-r
 button{background:#c9a227;color:#00432A;font-weight:700}
 .msg{min-height:1.4em;font-size:14px;opacity:.85}
 .hint{margin-top:22px;font-size:14px}.hint a{color:#c9a227}
+.coach{display:block;margin:18px 0 0;padding:12px;border-radius:12px;border:1.5px solid #c9a227;color:#fff;text-decoration:none;font-size:15px}
+.coach b{color:#c9a227}
 </style>
 <script>
 (function(){
@@ -113,6 +115,9 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     info:async()=>{const{data,error}=await sb.rpc("coach_info");if(error)throw error;return data},
     clients:async()=>{const{data,error}=await sb.rpc("my_clients");if(error)throw error;return data||[]},
     newCode:async()=>{const{data,error}=await sb.rpc("new_invite_code");if(error)throw error;return data},
+    signups:async()=>{const{data,error}=await sb.rpc("my_signups");if(error)throw error;return data||[]},
+    setSignup:async(id,status,note)=>{const{data,error}=await sb.rpc("set_signup_status",{signup:id,new_status:status,note:note??null});if(error)throw error;return data},
+    promo:async()=>{const{data,error}=await sb.rpc("coaching_promo");if(error)throw error;return data},
     view:id=>{if(id)sessionStorage.setItem(ACT,id);else sessionStorage.removeItem(ACT);location.reload()},
     acting:()=>acting
   };
@@ -200,7 +205,8 @@ button{background:#c9a227;color:#00432A;font-weight:700}
   function showLogin(msg){
     const m=box('<form id="f1"><input id="em" type="email" placeholder="E-Mail" autocomplete="username" required>'+
       '<input id="pw" type="password" placeholder="Passwort" autocomplete="current-password" required><button>Anmelden</button></form>'+
-      '<p class="hint">Neu hier? <a href="#" id="toReg">Mit Einladungscode registrieren</a></p>');
+      '<p class="hint">Neu hier? <a href="#" id="toReg">Mit Einladungscode registrieren</a></p>'+
+      '<a class="coach" href="coaching.html"><b>Coaching bei Maximilian buchen →</b><br>Trainingsplan, Feedback zu jeder Einheit, Renntag-Plan</a>');
     m(msg);
     document.getElementById("toReg").onclick=e=>{e.preventDefault();showRegister()};
     document.getElementById("f1").onsubmit=e=>{e.preventDefault();m("prüfe …");login(em.value.trim(),pw.value,m)};

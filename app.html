@@ -1341,10 +1341,27 @@ function renderAccount(){
       <p class="tag" style="margin:10px 0 0">Wer sich mit deinem Code registriert, erscheint hier. Ein neuer Code macht den alten ungültig, bestehende Kunden bleiben.</p>
       <div class="list" style="margin-top:10px">${(co.clients||[]).length?co.clients.map(c=>`<div class="row between"><span><b>${esc(c.name)}</b><br><span class="tag">${esc(c.email)}</span></span><button class="btn sm" type="button" data-client="${esc(c.id)}">Ansehen</button></div>`).join(""):`<div class="tag">Noch keine Kunden.</div>`}</div>
       ${link?`<input type="hidden" id="invlink" value="${esc(link)}">`:""}</div>`}
+  if(co&&co.coach&&co.signups){
+    const ST={neu:"Neu",gespraech:"Erstgespräch",aktiv:"Kunde",abgesagt:"Abgesagt"};
+    const PK={online:"Online-Coaching",fueling:"Fueling pur",race:"Renntag-Paket"};
+    const pr=co.promo?`<div class="row between"><span>${esc(co.promo.active?co.promo.title:"Aktion")}</span><b>${co.promo.active?`${co.promo.left} von ${co.promo.slots} frei`:"beendet"}</b></div>${co.promo.next?`<div class="tag">danach ${co.promo.next.slots} × Founding-Rabatt ${co.promo.next.percent} %</div>`:""}`:"";
+    const nNew=co.signups.filter(x=>x.status==="neu").length;
+    h+=`<h3 class="sectiontitle">Coaching-Anmeldungen${nNew?` <span style="background:var(--gold);color:var(--green);border-radius:99px;padding:1px 8px;font-size:.8rem">${nNew} neu</span>`:""}</h3><div class="card">${pr}
+      <div class="btns"><button class="btn gold" type="button" id="cshare">Anmelde-Link teilen</button></div>
+      <div class="list" style="margin-top:10px">${co.signups.length?co.signups.map(x=>{
+        const tel=(x.phone||"").replace(/[^\d+]/g,"").replace(/^00/,"+").replace(/^0/,"+49");
+        const det=[["E-Mail",x.email],["Telefon",x.phone],["Ziel",x.goal],["Wettkampf",x.race_date&&new Date(x.race_date).toLocaleDateString("de-DE")],["Erfahrung",x.level],["Zeit/Woche",x.hours],["Geräte",x.devices],["Interesse",(x.extras||[]).map(e=>({vorort:"Vor-Ort-Einheiten",renntag:"Renntag-Paket"})[e]||e).join(", ")],["Preis",x.price_note],["Früher Start",x.early_start?"ja, vor Ende der Widerrufsfrist":""],["Nachricht",x.message]].filter(r=>r[1]);
+        return `<details class="signup" style="border-top:1px solid var(--line);padding:8px 0"><summary style="cursor:pointer;list-style:none"><div class="row between"><span><b>${esc(x.name)}</b>${x.promo?" 🎁":x.founding?" ⭐":""}<br><span class="tag">${esc(PK[x.package]||x.package)}${x.months?` · ${x.months} Mon.`:""}${x.fueling_addon?" + Fueling":""} · ${esc(new Date(x.created_at).toLocaleDateString("de-DE"))}</span></span><span class="tag" style="font-weight:700${x.status==="neu"?";color:var(--gold)":""}">${ST[x.status]||x.status}</span></div></summary>
+          <div style="margin-top:8px;font-size:.9rem">${det.map(r=>`<div><span class="tag">${r[0]}:</span> ${esc(String(r[1]))}</div>`).join("")}${x.promo?`<div><span class="tag">Aktion:</span> 1 Monat gratis</div>`:x.founding?`<div><span class="tag">Aktion:</span> Founding-Rabatt (erste Monate)</div>`:""}
+          <div class="btns" style="margin-top:8px">${tel?`<a class="btn sm" href="https://wa.me/${esc(tel.replace("+",""))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm ghost" href="tel:${esc(tel)}">Anrufen</a>`:""}<a class="btn sm ghost" href="mailto:${esc(x.email)}">E-Mail</a></div>
+          <label style="margin-top:8px">Status</label><select data-signup="${x.id}">${Object.keys(ST).map(k=>`<option value="${k}"${k===x.status?" selected":""}>${ST[k]}</option>`).join("")}</select>
+          ${x.user_id?`<p class="tag" style="margin:6px 0 0">Hat schon einen App-Zugang und steht oben bei „Meine Kunden“.</p>`:""}</div></details>`}).join(""):`<div class="tag">Noch keine Anmeldungen. Teile den Link, z. B. in deiner Instagram-Bio.</div>`}</div></div>`}
   if(window.triLogout)h+=`<h3 class="sectiontitle">Konto</h3><div class="card"><button class="btn ghost" type="button" id="logout">Abmelden</button>
     <p class="tag" style="margin:10px 0 0">Beim Abmelden wird der Speicher auf diesem Gerät geleert. Deine Daten bleiben online.</p></div>`;
   return h}
-async function loadCoach(){try{const i=await window.triCoach.info();S.coach=i.coach?{...i,clients:await window.triCoach.clients()}:i}catch(e){S.coach={coach:false}}if(S.view==="profile")render()}
+async function loadCoach(){try{const i=await window.triCoach.info();S.coach=i.coach?{...i,clients:await window.triCoach.clients()}:i;
+  if(i.coach&&window.triCoach.signups){try{S.coach.signups=await window.triCoach.signups();S.coach.promo=await window.triCoach.promo()}catch(e){}}}
+  catch(e){S.coach={coach:false}}if(S.view==="profile")render()}
 async function loadIcu(){try{S.icu=await window.triIntervals.status()}catch(e){S.icu={connected:false,error:"Status nicht abrufbar"}}if(S.view==="profile")render()}
 function bindAccount(){
   if(window.triIntervals&&S.icu===undefined){S.icu=null;loadIcu()}
@@ -1353,6 +1370,14 @@ function bindAccount(){
   const nw=document.getElementById("invnew");
   if(nw)nw.onclick=async()=>{if(S.coach.code&&!confirm("Neuen Code erzeugen? Der alte gilt dann nicht mehr."))return;
     try{await window.triCoach.newCode();loadCoach()}catch(e){toast("Ging nicht, bitte nochmal")}};
+  document.querySelectorAll("[data-signup]").forEach(sel=>sel.onchange=async()=>{
+    try{await window.triCoach.setSignup(+sel.dataset.signup,sel.value);const x=S.coach.signups.find(y=>y.id==sel.dataset.signup);if(x)x.status=sel.value;toast("Status gespeichert");render()}
+    catch(e){toast("Ging nicht, bitte nochmal")}});
+  const cs=document.getElementById("cshare");
+  if(cs)cs.onclick=async()=>{const link=location.origin+location.pathname.replace(/[^/]*$/,"")+"coaching.html";
+    const p=S.coach.promo;const text=`Coaching mit mir direkt in der App buchen${p&&p.active?` – ${p.title}, nur noch ${p.left} Plätze`:""}:\n${link}`;
+    try{if(navigator.share){await navigator.share({title:"ML Tri Coaching",text});return}}catch(e){if(e&&e.name==="AbortError")return}
+    try{await navigator.clipboard.writeText(text);toast("Link kopiert")}catch(e){prompt("Kopieren:",text)}};
   const sh=document.getElementById("invshare");
   if(sh)sh.onclick=async()=>{const link=document.getElementById("invlink").value;
     const text=`Hier ist deine Einladung zur ML Tri Training App. Öffne den Link, registriere dich, Code: ${S.coach.code}\n${link}`;
