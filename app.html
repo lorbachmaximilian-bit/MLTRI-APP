@@ -383,23 +383,44 @@ function btQ(fn){BT.q=BT.q.then(fn).catch(e=>{console.warn(e)});return BT.q}
 function parseIBD(dv){const f=dv.getUint16(0,true);let i=2;if(!(f&1))i+=2;if(f&2)i+=2;if(f&4){BT.c=dv.getUint16(i,true)/2;i+=2}if(f&8)i+=2;if(f&16)i+=3;if(f&32)i+=2;
   if(f&64){BT.p=dv.getInt16(i,true);i+=2}if(f&128)i+=2;if(f&256)i+=5;if(f&512&&i<dv.byteLength&&!BT.hrDev){BT.h=dv.getUint8(i)}BT.t=Date.now()}
 function parseFEC(dv){const b=new Uint8Array(dv.buffer);if(b.length<12||b[0]!==0xA4)return;if(b[4]===0x19){BT.c=b[6];BT.p=b[9]|((b[10]&0x0F)<<8);BT.t=Date.now()}}
+const U=n=>"0000"+n.toString(16).padStart(4,"0")+"-0000-1000-8000-00805f9b34fb";
+const FTMS_SVC=U(0x1826),FTMS_IBD=U(0x2AD2),FTMS_CP=U(0x2AD9),HR_SVC=U(0x180D),HR_MEAS=U(0x2A37);
+function btErr(e){if(!e)return "unbekannt";const n=e.name&&e.name!=="Error"?e.name+": ":"";return n+(e.message||String(e))}
+const btSleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function btStep(label,fn){try{return await fn()}catch(e){const x=new Error(label+" – "+btErr(e));x.step=label;throw x}}
+async function btFTMS(g){
+  const sv=await btStep("FTMS-Dienst",()=>g.getPrimaryService(FTMS_SVC));
+  let gotData=false;
+  try{const d=await sv.getCharacteristic(FTMS_IBD);await d.startNotifications();d.addEventListener("characteristicvaluechanged",e=>parseIBD(e.target.value));gotData=true}catch(e){console.warn("ibd",e)}
+  const cp=await btStep("FTMS-Steuerung",()=>sv.getCharacteristic(FTMS_CP));
+  try{await cp.startNotifications();cp.addEventListener("characteristicvaluechanged",()=>{})}catch(e){console.warn("cp notify",e)}
+  BT.cp=cp;BT.mode="ftms";await btQ(()=>btW(cp,new Uint8Array([0x00])));await btQ(()=>btW(cp,new Uint8Array([0x07])));
+  return gotData}
+async function btFEC(g){
+  const sv=await btStep("Tacx-Dienst",()=>g.getPrimaryService(FEC_SVC));
+  const tx=await btStep("Tacx-Daten",()=>sv.getCharacteristic(FEC_TX));
+  await btStep("Tacx-Daten starten",()=>tx.startNotifications());tx.addEventListener("characteristicvaluechanged",e=>parseFEC(e.target.value));
+  BT.fec=await btStep("Tacx-Steuerung",()=>sv.getCharacteristic(FEC_RX));BT.mode="fec"}
 async function btTrainer(){
   if(!navigator.bluetooth)throw new Error("nobt");
-  const dev=await navigator.bluetooth.requestDevice({filters:[{services:[0x1826]},{services:[FEC_SVC]},{namePrefix:"Tacx"}],optionalServices:[0x1826,FEC_SVC,0x1818]});
-  BT.status="Verbinde …";drawRide();
-  const g=await dev.gatt.connect();BT.dev=dev;
-  dev.addEventListener("gattserverdisconnected",()=>{BT.mode=null;BT.status="Trainer getrennt";drawRide()});
-  try{const sv=await g.getPrimaryService(0x1826);const d=await sv.getCharacteristic(0x2AD2);await d.startNotifications();d.addEventListener("characteristicvaluechanged",e=>parseIBD(e.target.value));
-    const cp=await sv.getCharacteristic(0x2AD9);await cp.startNotifications();cp.addEventListener("characteristicvaluechanged",()=>{});
-    BT.cp=cp;BT.mode="ftms";await btQ(()=>btW(cp,new Uint8Array([0x00])));await btQ(()=>btW(cp,new Uint8Array([0x07])))}
-  catch(e){const sv=await g.getPrimaryService(FEC_SVC);const tx=await sv.getCharacteristic(FEC_TX);await tx.startNotifications();tx.addEventListener("characteristicvaluechanged",e=>parseFEC(e.target.value));
-    BT.fec=await sv.getCharacteristic(FEC_RX);BT.mode="fec"}
+  const dev=await btStep("Gerät wählen",()=>navigator.bluetooth.requestDevice({filters:[{services:[FTMS_SVC]},{services:[FEC_SVC]},{namePrefix:"Tacx"}],optionalServices:[FTMS_SVC,FEC_SVC,U(0x1818),U(0x180A)]}));
+  BT.status="Verbinde mit "+(dev.name||"Trainer")+" …";drawRide();
+  let g,last;for(let i=0;i<3;i++){try{g=await dev.gatt.connect();break}catch(e){last=e;await btSleep(800)}}
+  if(!g){const x=new Error("Verbinden – "+btErr(last));throw x}
+  BT.dev=dev;await btSleep(400);
+  dev.addEventListener("gattserverdisconnected",()=>{BT.mode=null;BT.cp=null;BT.fec=null;BT.status="Trainer getrennt – nochmal verbinden";drawRide()});
+  let fErr=null;
+  try{await btFEC(g)}catch(e){fErr=e;console.warn(e)}
+  if(!BT.mode){try{await btFTMS(g)}catch(e){try{dev.gatt.disconnect()}catch(_){}throw new Error(btErr(fErr)+" | "+btErr(e))}}
   BT.status=(dev.name||"Trainer")+" verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";if(R)btSetPower(rideTarget());drawRide()}
 async function btHR(){
   if(!navigator.bluetooth)throw new Error("nobt");
-  const dev=await navigator.bluetooth.requestDevice({filters:[{services:["heart_rate"]}]});const g=await dev.gatt.connect();
-  const ch=await (await g.getPrimaryService("heart_rate")).getCharacteristic("heart_rate_measurement");await ch.startNotifications();
-  ch.addEventListener("characteristicvaluechanged",e=>{const v=e.target.value;BT.h=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1)});BT.hrDev=dev;drawRide()}
+  const dev=await btStep("Gerät wählen",()=>navigator.bluetooth.requestDevice({filters:[{services:[HR_SVC]}],optionalServices:[HR_SVC]}));
+  const g=await btStep("Verbinden",()=>dev.gatt.connect());
+  const sv=await btStep("Puls-Dienst",()=>g.getPrimaryService(HR_SVC));
+  const ch=await btStep("Puls-Wert",()=>sv.getCharacteristic(HR_MEAS));await btStep("Puls starten",()=>ch.startNotifications());
+  ch.addEventListener("characteristicvaluechanged",e=>{const v=e.target.value;BT.h=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1)});BT.hrDev=dev;
+  dev.addEventListener("gattserverdisconnected",()=>{BT.hrDev=null;BT.h=0;drawRide()});drawRide()}
 function btSetPower(w){w=Math.max(0,Math.round(w));if(BT.mode==="ftms"&&BT.cp){const b=new DataView(new ArrayBuffer(3));b.setUint8(0,0x05);b.setInt16(1,w,true);return btQ(()=>btW(BT.cp,b.buffer))}
   if(BT.mode==="fec"&&BT.fec){const q=w*4;const m=[0xA4,0x09,0x4F,0x05,0x31,0xFF,0xFF,0xFF,0xFF,0xFF,q&0xFF,(q>>8)&0xFF];let c=0;m.forEach(x=>c^=x);m.push(c);
     const ch=BT.fec;return btQ(()=>ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(new Uint8Array(m)):ch.writeValue(new Uint8Array(m)))}}
@@ -444,8 +465,8 @@ function drawRide(finished){
   </div></div>`;
   const on=(k,f)=>{const b=root.querySelector(`[data-r="${k}"]`);if(b)b.onclick=f};
   on("close",()=>{if(R.el&&!done&&!confirm("Fahrt verwerfen?"))return;stopRide()});
-  on("trainer",()=>btTrainer().catch(e=>{BT.status=e.message==="nobt"?"Bluetooth nicht verfügbar":"Verbindung abgebrochen: "+(e.message||e);drawRide()}));
-  on("hr",()=>btHR().catch(e=>{BT.status="Pulsgurt: "+(e.message||e);drawRide()}));
+  on("trainer",()=>{BT.status="Suche Trainer …";drawRide();btTrainer().catch(e=>{BT.status=e.message==="nobt"?"Bluetooth nicht verfügbar":(e.name==="NotFoundError"||/cancel/i.test(e.message||"")?"Keinen Trainer gewählt":"Verbindung fehlgeschlagen ("+btErr(e)+"). Tipp: Tacx-App, Zwift & Co. auf allen Geräten schließen, Trainer kurz stromlos machen, dann nochmal.");drawRide()})});
+  on("hr",()=>btHR().catch(e=>{BT.status="Pulsgurt: "+btErr(e);drawRide()}));
   on("play",()=>{R.run=!R.run;if(R.run){if(!RT)RT=setInterval(rideTick,1000);btSetPower(rideTarget());beep(1,880)}drawRide()});
   on("skip",()=>{R.idx++;R.stepT=0;if(R.idx>=R.steps.length){R.run=false;drawRide(true);return}btSetPower(rideTarget());drawRide()});
   on("minus",()=>{R.off=Math.max(-30,R.off-5);btSetPower(rideTarget());drawRide()});
