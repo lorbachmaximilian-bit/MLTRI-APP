@@ -60,3 +60,31 @@ export function toLog(a: Activity, sport: string, sessionId: string, title: stri
     sessionId, src: "intervals", activityId: a.id,
   };
 }
+
+// Runden/Intervalle aus intervals.icu (GET /activity/{id}/intervals → icu_intervals), kompakt fürs Tagebuch.
+// t = Zeit in s, dist in m, pace als Text (Schwimmen /100 m, Laufen /km), w = Ø Watt, hr/hrMax = Puls.
+export type Lap = { n: number; type: string; label?: string; t: number; dist?: number; pace?: string; w?: number; hr?: number; hrMax?: number; cad?: number };
+export function toLaps(raw: Record<string, any>[] | undefined, sport: string): Lap[] {
+  const out: Lap[] = [];
+  for (const r of raw || []) {
+    const t = Math.round(r.moving_time || r.elapsed_time || 0);
+    const dist = r.distance ? Math.round(r.distance) : 0;
+    if (!t && !dist) continue;
+    let pace = "";
+    if (dist > 0 && t > 0) {
+      if (sport === "swim") pace = mmss(t / (dist / 100));
+      if (sport === "run") pace = mmss(t / (dist / 1000));
+    }
+    const lap: Lap = { n: out.length + 1, type: r.type === "RECOVERY" ? "rest" : "work", t };
+    if (r.label) lap.label = String(r.label).slice(0, 40);
+    if (dist) lap.dist = dist;
+    if (pace) lap.pace = pace;
+    if (r.average_watts && sport === "bike") lap.w = Math.round(r.average_watts);
+    if (r.average_heartrate) lap.hr = Math.round(r.average_heartrate);
+    if (r.max_heartrate) lap.hrMax = Math.round(r.max_heartrate);
+    if (r.average_cadence && sport !== "swim") lap.cad = Math.round(r.average_cadence * (sport === "run" ? 2 : 1));
+    out.push(lap);
+    if (out.length >= 200) break;
+  }
+  return out;
+}

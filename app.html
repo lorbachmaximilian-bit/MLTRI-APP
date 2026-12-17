@@ -204,6 +204,8 @@ nav.bar svg{width:22px;height:22px}
 .actual{border:2px solid var(--green,#2e6b4f);border-radius:12px;padding:10px 12px;margin:10px 0}
 .actual h3{margin:0 0 6px;font-size:.95rem;display:flex;justify-content:space-between;align-items:center}
 .actual .kv{grid-template-columns:repeat(3,1fr);margin:6px 0}
+.actual .laps{margin:6px 0}.actual .laps summary{cursor:pointer;font-size:.86rem;font-weight:600;margin-bottom:4px}
+.actual .laps table{width:100%;font-size:.8rem}.actual .laps tr.rest td{color:var(--ink-soft);font-size:.74rem;padding-top:0;padding-bottom:0}
 .actual .note{font-size:.84rem;white-space:pre-wrap;color:var(--ink-soft)}
 .actual .lnk,label .lnk{font-size:.78rem;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0}
 .fuel{background:var(--green-soft);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:.84rem}
@@ -989,7 +991,16 @@ function actualHtml(date,id){
   add(e.hr?e.hr+" bpm":"","Ø Puls");add(e.rpe?e.rpe+"/10":"","Gefühl");
   add(e.kcal?fmtK(+e.kcal):"","kcal");
   return `<div class="actual"><h3><span>✓ Ist-Werte</span><button class="lnk" type="button" data-a="editlog">bearbeiten</button></h3>
-    <div class="kv">${c.join("")}</div>${e.note?`<div class="note">${esc(e.note)}</div>`:""}</div>`}
+    <div class="kv">${c.join("")}</div>${lapsHtml(e)}${e.note?`<div class="note">${esc(e.note)}</div>`:""}</div>`}
+function lapsHtml(e){
+  const L=(e.laps||[]).filter(l=>l&&l.t>0);if(L.length<2)return"";
+  const sw=e.sport==="swim",bk=e.sport==="bike";let n=0,work=0;
+  const ms=t=>{t=Math.round(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=t%60;return (h?h+":"+pad(m):m)+":"+pad(x)};
+  const dist=m=>!m?"–":m>=1000&&!sw?(m/1000).toFixed(2).replace(".",",")+" km":Math.round(m)+" m";
+  const rows=L.map(l=>{
+    if(l.type==="rest")return `<tr class="rest"><td></td><td colspan="2">Pause ${ms(l.t)}</td><td></td><td class="num">${l.hr||""}</td></tr>`;
+    work++;return `<tr><td class="num">${++n}</td><td class="num">${dist(l.dist)}</td><td class="num">${ms(l.t)}</td><td class="num">${bk?(l.w?l.w+" W":"–"):(l.pace||"–")}</td><td class="num">${l.hr||"–"}</td></tr>`}).join("");
+  return `<details class="laps"${work<=12?" open":""}><summary>Runden / Intervalle (${work})</summary><table class="ex"><thead><tr><th>#</th><th>Strecke</th><th>Zeit</th><th>${bk?"Watt":sw?"/100 m":"/km"}</th><th>Puls</th></tr></thead><tbody>${rows}</tbody></table></details>`}
 function stepListHtml(w){
   if(w.sport==="strength")return exTable(w);
   const li=s=>w.sport==="swim"?`<li><b>${s.dist} m</b> ${esc(TYPES[s.type]||"")} · ${targetText(w.sport,s).replace(/^\d+ m · /,"")}${s.note?" · "+esc(s.note):""}</li>`
