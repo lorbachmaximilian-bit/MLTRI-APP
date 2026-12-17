@@ -512,6 +512,8 @@ async function connect(){
   db.collection("workouts").onSnapshot(once(q=>{S.workouts=new Map(q.docs.map(d=>[d.id,{...d.data(),id:d.id}]));render()}),err);
   db.collection("plan").onSnapshot(once(q=>{S.plan=new Map(q.docs.map(d=>[d.id,d.data()]));render()}),err);
   db.collection("log").orderBy("date","desc").limit(500).onSnapshot(once(q=>{S.log=q.docs.map(d=>({...d.data(),id:d.id}));render()}),err);
+  if(window.triLibrary){S.libW=new Map(window.triLibrary.cached().map(w=>[w.id,w]));
+    window.triLibrary.load().then(l=>{S.libW=new Map(l.map(w=>[w.id,w]));render()}).catch(()=>{})}
   db.collection("feedback").onSnapshot(q=>{S.feedback=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.id.localeCompare(a.id));render()},()=>{});
 }
 
@@ -569,10 +571,15 @@ function wIntensity(w){if(w.intensity&&INT_L[w.intensity])return w.intensity;
 function wDone(id){let n=0,last="";S.plan.forEach((doc,date)=>{(doc.sessions||[]).forEach(s=>{if(s.workoutId===id&&s.done){n++;if(date>last)last=date}})});return {n,last}}
 const DUR_B={all:"Alle",s:"< 60",m:"60–90",l:"90–150",xl:"> 150"};
 function durB(min){return min<60?"s":min<90?"m":min<150?"l":"xl"}
+// Vorlagen aus der gemeinsamen Bibliothek (Workouts des Coaches), die man noch nicht selbst hat
+function libOnly(){return [...(S.libW||new Map()).values()].filter(w=>!S.workouts.has(w.id))}
+function anyWk(id){return S.workouts.get(id)||(S.libW&&S.libW.get(id))}
+// Vorlage beim ersten Benutzen in die eigenen Workouts übernehmen
+async function adoptWk(w){if(!S.workouts.has(w.id)){const c=clone(w);c.src=c.src||"Vorlage";await saveWorkout(c)}return S.workouts.get(w.id)}
 function renderWorkouts(){
   const F=S.lib||(S.lib={sp:"all",du:"all",it:"all",q:"",sort:"name",done:false});
   const ORD={bike:0,run:1,swim:2,strength:3};const IO={locker:0,moderat:1,hart:2};
-  let arr=[...S.workouts.values()].filter(w=>!w.variantOf).map(w=>{const st=wStats(w);return {w,st,it:wIntensity(w),dn:wDone(w.id)}});
+  let arr=[...S.workouts.values(),...libOnly()].filter(w=>!w.variantOf).map(w=>{const st=wStats(w);return {w,st,it:wIntensity(w),dn:wDone(w.id),lib:!S.workouts.has(w.id)}});
   const total=arr.length;
   arr=arr.filter(x=>(F.sp==="all"||x.w.sport===F.sp)&&(F.du==="all"||durB(x.st.min)===F.du)&&(F.it==="all"||x.it===F.it)&&(!F.done||x.dn.n)
     &&(!F.q||(x.w.name+" "+(x.w.tags||"")+" "+Object.values(eqOf(x.w).items).map(i=>i.label).join(" ")).toLowerCase().includes(F.q.toLowerCase())));
@@ -590,10 +597,10 @@ function renderWorkouts(){
     <button class="btn sm ${F.done?"":"ghost"}" data-act="libdone">✓ Absolviert</button></div>`;
   if(!arr.length)h+=`<div class="empty">${S.ready?"Keine Workouts für diese Filter.":"Lade Workouts …"}</div>`;
   h+=`<div class="list">`;
-  arr.forEach(({w,st,it,dn})=>{
+  arr.forEach(({w,st,it,dn,lib})=>{
     h+=`<div class="card wk" data-act="openwk" data-id="${esc(w.id)}"><div class="row between"><div class="nm">${esc(w.name)}${whereTag(whereOf(w))}</div><span class="tag" style="color:${sportColor(w.sport)}">${SPORTS[w.sport]}</span></div>
       <div class="mt num">${fmtDur(st.min)}${w.sport==="bike"?" · Ø "+Math.round(st.avgW)+" W · "+fmtK(st.kj)+" kJ":""}${w.sport==="run"?" · "+f1(st.km)+" km · Ø "+pace(st.avgKmh)+"/km":""}${w.sport==="swim"?" · "+fmtK(st.m)+" m · Ø "+fmtP100(st.p100)+"/100 m":""}${w.sport==="strength"?" · "+st.n+" Übungen":""} · ${fmtK(st.kcal)} kcal</div>
-      <div class="row between" style="margin-top:6px"><div class="chips" style="margin:0"><span class="it-${it}">${INT_L[it]}</span>${dn.n?`<span>✓ ${dn.n}× · zuletzt ${fmtDate(parseIso(dn.last))}</span>`:""}${w.src?`<span>${esc(w.src)}</span>`:""}</div>
+      <div class="row between" style="margin-top:6px"><div class="chips" style="margin:0"><span class="it-${it}">${INT_L[it]}</span>${dn.n?`<span>✓ ${dn.n}× · zuletzt ${fmtDate(parseIso(dn.last))}</span>`:""}${lib?`<span>Vorlage</span>`:w.src?`<span>${esc(w.src)}</span>`:""}</div>
       <div class="row" style="gap:6px">${w.sport==="bike"?`<button class="btn sm ghost" data-act="ridewk" data-id="${esc(w.id)}">▶</button>`:""}<button class="btn sm ghost" data-act="toplan" data-id="${esc(w.id)}">+ Plan</button></div></div>
       ${w.sport==="swim"?eqChips(eqOf(w)):""}${profileSvg(w)}</div>`});
   return h+"</div>"}
@@ -887,7 +894,7 @@ function toggleDone(date,id,fromSheet){
 
 function editSessionSheet(date,s){
   const isNew=!s;s=s?clone(s):{id:uid(),sport:"bike",title:"",time:"",dur:60,kcal:"",key:false,desc:"",workoutId:""};
-  const opts=[...S.workouts.values()].filter(w=>!w.variantOf||w.id===s.workoutId).sort((a,b)=>a.name.localeCompare(b.name)).map(w=>`<option value="${esc(w.id)}" ${w.id===s.workoutId?"selected":""}>${esc(w.name)}</option>`).join("");
+  const opts=[...S.workouts.values(),...libOnly()].filter(w=>!w.variantOf||w.id===s.workoutId).sort((a,b)=>a.name.localeCompare(b.name)).map(w=>`<option value="${esc(w.id)}" ${w.id===s.workoutId?"selected":""}>${esc(w.name)}</option>`).join("");
   openSheet(`<h2>${isNew?"Neue Einheit":"Einheit bearbeiten"}</h2><form id="sf">
     <div class="grid2"><div><label>Sportart</label><select name="sport">${Object.entries(SPORTS).map(([k,v])=>`<option value="${k}" ${k===s.sport?"selected":""}>${v}</option>`).join("")}</select></div>
     <div><label>Uhrzeit</label><input name="time" type="time" value="${esc(s.time)}"></div></div>
@@ -900,7 +907,7 @@ function editSessionSheet(date,s){
     <div class="btns"><button class="btn" type="submit">Speichern</button>${isNew?"":'<button class="btn danger" type="button" data-a="del">Löschen</button>'}</div></form>`,el=>{
     const f=el.querySelector("#sf");
     f.onsubmit=e=>{e.preventDefault();const fd=new FormData(f);
-      const n={...s,sport:fd.get("sport"),time:fd.get("time"),title:fd.get("title").trim(),workoutId:fd.get("workoutId"),
+      const n={...s,sport:fd.get("sport"),time:fd.get("time"),title:fd.get("title").trim(),workoutId:(()=>{const id=fd.get("workoutId");if(id&&!S.workouts.has(id)&&S.libW&&S.libW.has(id))adoptWk(S.libW.get(id));return id})(),
         dur:+fd.get("dur")||0,kcal:+fd.get("kcal")||0,desc:fd.get("desc"),key:!!fd.get("key")};
       const doc=clone(dayDoc(date));const i=doc.sessions.findIndex(x=>x.id===n.id);if(i>=0)doc.sessions[i]=n;else doc.sessions.push(n);
       saveDay(date,doc);closeSheet();toast("Gespeichert")};
@@ -1237,15 +1244,15 @@ document.getElementById("main").addEventListener("click",e=>{
   else if(a==="nprev"){S.nutDate=iso(addDays(parseIso(S.nutDate||iso(new Date())),-1));render()}
   else if(a==="nnext"){S.nutDate=iso(addDays(parseIso(S.nutDate||iso(new Date())),1));render()}
   else if(a==="ntoday"){S.nutDate=iso(new Date());render()}
-  else if(a==="openwk")builderSheet(S.workouts.get(t.dataset.id));
+  else if(a==="openwk"){const w=anyWk(t.dataset.id);if(w)builderSheet(S.workouts.get(w.id)||clone(w))}
   else if(a==="newlog")logSheet({id:"",date:iso(new Date()),sport:"run"},false);
   else if(a==="openlog")logSheet(S.log.find(x=>x.id===t.dataset.id),false);
   else if(a==="range"){S.logRange=+t.dataset.n;render()}
   else if(a==="ltab"){S.logTab=t.dataset.t;render()}
   else if(a==="libf"){S.lib[t.dataset.k]=t.dataset.v;render()}
   else if(a==="libdone"){S.lib.done=!S.lib.done;render()}
-  else if(a==="ridewk"){const w=S.workouts.get(t.dataset.id);if(w)startRide(w,iso(new Date()),"")}
-  else if(a==="toplan"){const w=S.workouts.get(t.dataset.id);if(w)toPlanSheet(w)}
+  else if(a==="ridewk"){const w=anyWk(t.dataset.id);if(w)adoptWk(w).then(o=>startRide(o,iso(new Date()),""))}
+  else if(a==="toplan"){const w=anyWk(t.dataset.id);if(w)adoptWk(w).then(o=>toPlanSheet(o))}
   else if(a==="sprev"){S.statsWeek=addDays(S.statsWeek,-7);render()}
   else if(a==="snext"){S.statsWeek=addDays(S.statsWeek,7);render()}
 });

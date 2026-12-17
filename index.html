@@ -116,6 +116,16 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     view:id=>{if(id)sessionStorage.setItem(ACT,id);else sessionStorage.removeItem(ACT);location.reload()},
     acting:()=>acting
   };
+  /* Gemeinsame Bibliothek: Workouts der Coaches (nur lesen). Offline aus dem letzten Stand. */
+  const LK="trisys:lib";
+  window.triLibrary={
+    cached:()=>{try{return JSON.parse(localStorage.getItem(LK))||[]}catch(e){return[]}},
+    load:async()=>{
+      const{data,error}=await sb.from("docs").select("data").like("path","workouts/%").eq("deleted",false).neq("user_id",uid).limit(2000);
+      if(error)throw error;
+      const list=(data||[]).map(r=>r.data).filter(w=>w&&w.id&&!w.variantOf);
+      localStorage.setItem(LK,JSON.stringify(list));return list}
+  };
   window.triIntervals={
     status:async()=>{const{data,error}=await sb.rpc("intervals_status");if(error)throw error;return data},
     save:async key=>{const{data,error}=await sb.rpc("set_intervals_key",{key:key||""});if(error)throw error;return data},
@@ -152,7 +162,7 @@ button{background:#c9a227;color:#00432A;font-weight:700}
   /* Gerät gehört immer nur einem Konto: wechselt das Konto, wird der lokale Stand des vorigen gelöscht
      (sonst würde dessen Plan beim ersten Abgleich ins neue Konto hochgeladen). */
   const OK="trisys:owner";
-  function wipeLocal(){Object.keys(localStorage).filter(k=>/^tri[:@]|^trisys:(queue|since|owner)/.test(k)).forEach(k=>localStorage.removeItem(k));sessionStorage.removeItem(ACT)}
+  function wipeLocal(){Object.keys(localStorage).filter(k=>/^tri[:@]|^trisys:(queue|since|owner|lib)/.test(k)).forEach(k=>localStorage.removeItem(k));sessionStorage.removeItem(ACT)}
   function claimDevice(id){
     const owner=localStorage.getItem(OK);
     if(owner&&owner!==id)wipeLocal();
