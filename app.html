@@ -361,6 +361,11 @@ function sessMin(s){if(s.workoutId&&S.workouts.has(s.workoutId))return wStats(S.
 // ---------- Ride mode (FTMS / Tacx FE-C over BLE) ----------
 const FEC_SVC="6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",FEC_TX="6e40fec2-b5a3-f393-e0a9-e50e24dcca9e",FEC_RX="6e40fec3-b5a3-f393-e0a9-e50e24dcca9e";
 const BT={dev:null,mode:null,cp:null,fec:null,hrDev:null,p:0,c:0,h:0,t:0,q:Promise.resolve(),status:""};
+function btW(ch,d){return ch.writeValueWithResponse?ch.writeValueWithResponse(d):ch.writeValue(d)}
+function btWhy(){const ua=navigator.userAgent||"",ios=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  if(ios)return "Auf iPad/iPhone kann kein Browser (Safari, Chrome, Home-Bildschirm-App) per Bluetooth mit dem Trainer reden – Apple sperrt das. Lösung: die kostenlose App <b>Bluefy</b> aus dem App Store installieren und dort die Trainings-App öffnen, dann klappt „Trainer verbinden“ (ERG-Steuerung, Watt, Kadenz, Puls). Ohne Bluefy läuft der geführte Modus trotzdem: Timer, Zielwatt und Signalton – den ERG-Wert stellst du dann in der Tacx-App von Hand ein.";
+  if(/Firefox/.test(ua))return "Firefox kann kein Bluetooth. Öffne die App in Chrome (Android, Windows, Mac), dann kannst du den Trainer direkt verbinden. Der geführte Modus läuft trotzdem: Timer, Zielwatt und Signalton – den ERG-Wert stellst du von Hand ein.";
+  return "Dieser Browser erlaubt keinen Bluetooth-Zugriff. Mit Chrome (Android, Windows, Mac) oder Bluefy (iPad/iPhone) kannst du den Trainer direkt verbinden. Der geführte Modus läuft trotzdem: Timer, Zielwatt und Signalton – den ERG-Wert stellst du von Hand ein."}
 function btQ(fn){BT.q=BT.q.then(fn).catch(e=>{console.warn(e)});return BT.q}
 function parseIBD(dv){const f=dv.getUint16(0,true);let i=2;if(!(f&1))i+=2;if(f&2)i+=2;if(f&4){BT.c=dv.getUint16(i,true)/2;i+=2}if(f&8)i+=2;if(f&16)i+=3;if(f&32)i+=2;
   if(f&64){BT.p=dv.getInt16(i,true);i+=2}if(f&128)i+=2;if(f&256)i+=5;if(f&512&&i<dv.byteLength&&!BT.hrDev){BT.h=dv.getUint8(i)}BT.t=Date.now()}
@@ -373,7 +378,7 @@ async function btTrainer(){
   dev.addEventListener("gattserverdisconnected",()=>{BT.mode=null;BT.status="Trainer getrennt";drawRide()});
   try{const sv=await g.getPrimaryService(0x1826);const d=await sv.getCharacteristic(0x2AD2);await d.startNotifications();d.addEventListener("characteristicvaluechanged",e=>parseIBD(e.target.value));
     const cp=await sv.getCharacteristic(0x2AD9);await cp.startNotifications();cp.addEventListener("characteristicvaluechanged",()=>{});
-    BT.cp=cp;BT.mode="ftms";await btQ(()=>cp.writeValueWithResponse(new Uint8Array([0x00])));await btQ(()=>cp.writeValueWithResponse(new Uint8Array([0x07])))}
+    BT.cp=cp;BT.mode="ftms";await btQ(()=>btW(cp,new Uint8Array([0x00])));await btQ(()=>btW(cp,new Uint8Array([0x07])))}
   catch(e){const sv=await g.getPrimaryService(FEC_SVC);const tx=await sv.getCharacteristic(FEC_TX);await tx.startNotifications();tx.addEventListener("characteristicvaluechanged",e=>parseFEC(e.target.value));
     BT.fec=await sv.getCharacteristic(FEC_RX);BT.mode="fec"}
   BT.status=(dev.name||"Trainer")+" verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";if(R)btSetPower(rideTarget());drawRide()}
@@ -382,7 +387,7 @@ async function btHR(){
   const dev=await navigator.bluetooth.requestDevice({filters:[{services:["heart_rate"]}]});const g=await dev.gatt.connect();
   const ch=await (await g.getPrimaryService("heart_rate")).getCharacteristic("heart_rate_measurement");await ch.startNotifications();
   ch.addEventListener("characteristicvaluechanged",e=>{const v=e.target.value;BT.h=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1)});BT.hrDev=dev;drawRide()}
-function btSetPower(w){w=Math.max(0,Math.round(w));if(BT.mode==="ftms"&&BT.cp){const b=new DataView(new ArrayBuffer(3));b.setUint8(0,0x05);b.setInt16(1,w,true);return btQ(()=>BT.cp.writeValueWithResponse(b.buffer))}
+function btSetPower(w){w=Math.max(0,Math.round(w));if(BT.mode==="ftms"&&BT.cp){const b=new DataView(new ArrayBuffer(3));b.setUint8(0,0x05);b.setInt16(1,w,true);return btQ(()=>btW(BT.cp,b.buffer))}
   if(BT.mode==="fec"&&BT.fec){const q=w*4;const m=[0xA4,0x09,0x4F,0x05,0x31,0xFF,0xFF,0xFF,0xFF,0xFF,q&0xFF,(q>>8)&0xFF];let c=0;m.forEach(x=>c^=x);m.push(c);
     const ch=BT.fec;return btQ(()=>ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(new Uint8Array(m)):ch.writeValue(new Uint8Array(m)))}}
 let R=null,RT=null,AC=null,WL=null;
@@ -408,7 +413,7 @@ function drawRide(finished){
   const done=finished||R.idx>=R.steps.length;const prog=R.total?Math.min(1,R.el/R.total):0;const pol=document.permissionsPolicy||document.featurePolicy;const nobt=!navigator.bluetooth||(pol&&pol.allowsFeature&&!pol.allowsFeature("bluetooth"));
   root.innerHTML=`<div id="ride"><div class="rw">
     <div class="rtop"><h2>${esc(R.w.name)}</h2><button class="iconbtn" data-r="close" aria-label="Schließen">✕</button></div>
-    ${nobt?`<div class="banner">Bluetooth ist hier gesperrt, claude.ai erlaubt eingebetteten Seiten keinen Trainer-Zugriff. Der geführte Modus läuft trotzdem: Timer, Zielwatt und Signalton bei jedem Wechsel – den ERG-Wert stellst du am Trainer bzw. in der Tacx-App von Hand ein.</div>`:
+    ${nobt?`<div class="banner">${btWhy()}</div>`:
     `<div class="rconn"><button class="btn sm ${BT.mode?"ghost":""}" data-r="trainer">${BT.mode?"✓ Trainer":"Trainer verbinden"}</button><button class="btn sm ${BT.hrDev?"ghost":"ghost"}" data-r="hr">${BT.hrDev?"✓ Puls":"Pulsgurt (optional)"}</button></div>
     <div class="rstat">${esc(BT.status||"Trainer einschalten, dann verbinden. Garmin kann parallel über ANT+ aufzeichnen.")}</div>`}
     ${done?`<div class="card" style="text-align:center"><h3>Workout fertig 💪</h3><p style="margin:6px 0 12px;color:var(--ink-soft)">${mmss(R.el)} gefahren</p><button class="btn" data-r="save">Speichern + Tagebuch</button></div>`:`
