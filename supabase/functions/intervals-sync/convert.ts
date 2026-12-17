@@ -33,12 +33,29 @@ const dur = (s: number) => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   return (h ? `${h}h` : "") + (m ? `${m}m` : "") + (r || (!h && !m) ? `${r}s` : "");
 };
-// Ziffern im Hinweis würde intervals.icu als Dauer/Ziel lesen, daher nur ziffernfreie Hinweise als Ansage.
-const cue = (st: Step) => {
-  const n = (st.note || "").replace(/[\r\n\-\[\]<>^]/g, " ").replace(/\s+/g, " ").trim();
-  if (n && !/\d/.test(n) && n.length <= 40) return n;
-  return LABEL[st.type || ""] || "Intervall";
+// Hinweis des Abschnitts als Ansage (erscheint auf der Uhr beim Schritt). Zeichen, die intervals.icu
+// als Steuerzeichen liest, werden ersetzt.
+const cue = (st: Step, sport: string) => {
+  const n = (st.note || "").replace(/[\r\n\[\]<>^]/g, " ").replace(/^\s*-+\s*/, "").replace(/\s+/g, " ").trim();
+  return safeUnits(n, sport) || LABEL[st.type || ""] || "Intervall";
 };
+// Zahl + Einheit (z. B. "20 min", "365 W", "50m") liest intervals.icu sonst als Dauer oder Ziel
+// und verwirft dann den Hinweis. Darum Einheiten ausschreiben.
+const UNITS: [RegExp, string][] = [
+  [/^(min|m)$/i, "Min."], [/^(s|sek|sec)$/i, "Sek."], [/^h$/i, "Std."], [/^km$/i, "Kilometer"],
+  [/^(mtr)$/i, "Meter"], [/^w$/i, "Watt"], [/^rpm$/i, "U/min"], [/^x$/i, "mal"],
+];
+function safeUnits(t: string, sport: string): string {
+  return t
+    .replace(/(\d)\s*(min|mtr|sek|sec|rpm|km|m|s|h|w|x)(?![a-zäöüß])/gi, (_, d, u) => {
+      if (/^m$/i.test(u) && sport === "swim") return `${d} Meter`;
+      for (const [re, word] of UNITS) if (re.test(u)) return `${d} ${word}`;
+      return `${d} ${u}`;
+    })
+    .replace(/\b[zZ](\d)\b/g, "Zone $1") // "Z2" wäre sonst eine Zonen-Vorgabe
+    .replace(/(\d)\s*%/g, "$1 Prozent")
+    .replace(/(\d):(\d\d)/g, "$1.$2");
+}
 
 function target(sport: string, st: Step, p: Profile): string {
   if (sport === "bike" && st.lo) {
@@ -60,7 +77,7 @@ function target(sport: string, st: Step, p: Profile): string {
 function stepLines(sport: string, st: Step, p: Profile): string[] {
   const len = st.dist ? `${Math.round(st.dist)}mtr` : st.dur ? dur(st.dur) : "";
   if (!len) return [];
-  const out = [`- ${cue(st)} ${len} ${target(sport, st, p)}`.trimEnd()];
+  const out = [`- ${cue(st, sport)} ${len} ${target(sport, st, p)}`.trimEnd()];
   if (sport === "swim" && st.rest) out.push(`- Pause ${dur(st.rest)}`);
   return out;
 }
@@ -90,18 +107,6 @@ export function workoutText(w: Workout, p: Profile): string {
   return blocks.join("\n\n");
 }
 
-function notes(w?: Workout): string[] {
-  const out: string[] = [];
-  const walk = (steps: Step[]) => {
-    for (const st of steps) {
-      if (st.kind === "repeat") walk(st.steps || []);
-      else if (st.note && /\d/.test(st.note) && !out.includes(st.note)) out.push(st.note);
-    }
-  };
-  walk(w?.steps || []);
-  return out;
-}
-
 export function toEvent(date: string, s: Session, w: Workout | undefined, p: Profile): IcuEvent | null {
   const sport = s.sport || w?.sport || "";
   const type = TYPES[sport];
@@ -109,13 +114,12 @@ export function toEvent(date: string, s: Session, w: Workout | undefined, p: Pro
   const time = /^\d{1,2}:\d{2}$/.test(s.time || "") ? s.time!.padStart(5, "0") : "06:00";
   const text = w && w.sport === sport ? workoutText(w, p) : "";
   const head = [s.desc, w?.where?.why].filter(Boolean).join("\n\n");
-  const extra = notes(w).map((n) => `• ${n}`).join("\n");
   const ex = (w?.exercises || []).map((e) =>
     `• ${e.name || "Übung"}: ${e.sets || ""}×${e.reps || ""}${e.load ? " @ " + e.load : ""}${e.note ? " (" + e.note + ")" : ""}`
   ).join("\n");
   // Freitext darf keine Zeilen mit "-" am Anfang haben, sonst liest intervals.icu sie als Schritte.
   const safe = (t: string) => t.split("\n").map((l) => l.replace(/^\s*-\s*/, "• ")).join("\n");
-  const description = [safe(head), ex && "Übungen:\n" + safe(ex), extra && "Hinweise:\n" + safe(extra), text].filter(Boolean).join("\n\n");
+  const description = [safe(head), ex && "Übungen:\n" + safe(ex), text].filter(Boolean).join("\n\n");
   return {
     category: "WORKOUT",
     start_date_local: `${date}T${time}:00`,

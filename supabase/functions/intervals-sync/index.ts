@@ -38,6 +38,7 @@ Deno.serve(async (req) => {
   const dry = url.searchParams.get("dry") === "1";
   const only = url.searchParams.get("only") || "";
   const force = url.searchParams.get("force") === "1";
+  const inspect = url.searchParams.get("inspect") === "1"; // Ergebnis von intervals.icu in docs sync/inspect ablegen
   const days = Math.min(Math.max(parseInt(url.searchParams.get("days") || "14") || 14, 1), 42);
 
   const key = Deno.env.get("INTERVALS_API_KEY");
@@ -127,6 +128,16 @@ Deno.serve(async (req) => {
       }
       // Altes aus dem Gedächtnis werfen
       for (const id of Object.keys(sent)) if (id.slice(6, 16) < from) delete sent[id];
+    }
+
+    if (inspect) {
+      const list = (await icu(`/events?oldest=${from}&newest=${to}&category=WORKOUT`)) as any[];
+      const view = (list || []).filter((e) => e.external_id?.startsWith("mltri-")).map((e) => ({
+        external_id: e.external_id, name: e.name, type: e.type, moving_time: e.moving_time, distance: e.distance,
+        steps: e.workout_doc?.steps,
+      }));
+      await sb.from("docs").upsert({ user_id: uid, path: "sync/inspect", data: { at: new Date().toISOString(), view }, deleted: false },
+        { onConflict: "user_id,path" });
     }
 
     await sb.from("docs").upsert(
