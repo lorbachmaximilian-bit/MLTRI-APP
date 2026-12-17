@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ML Tri Training installieren</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#00432A">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tri Training">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;background:#00432A;color:#fff;
+  padding:calc(24px + env(safe-area-inset-top,0)) 18px calc(32px + env(safe-area-inset-bottom,0))}
+.box{max-width:520px;margin:0 auto}
+header{text-align:center;margin-bottom:22px}
+header img{width:84px;height:84px;border-radius:20px;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+h1{font-size:1.5rem;margin:12px 0 4px}
+header p{margin:0;opacity:.85}
+details{background:rgba(255,255,255,.08);border-radius:14px;margin:10px 0;padding:0 16px}
+details[open]{background:rgba(255,255,255,.13)}
+summary{cursor:pointer;padding:14px 0;font-weight:700;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";float:right;opacity:.7}
+details[open] summary::after{content:"–"}
+ol{margin:0 0 14px;padding-left:22px}li{margin:6px 0}
+.btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#c9a227;color:#00432A;
+  font-weight:700;font-size:16px;font-family:inherit;text-align:center;text-decoration:none;margin:10px 0 16px;cursor:pointer}
+.note{font-size:14px;opacity:.85;background:rgba(0,0,0,.18);border-radius:12px;padding:12px 14px;margin-top:18px}
+.warn{background:#c9a227;color:#00432A;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-weight:600}
+.ic{display:inline-block;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:0 6px;font-size:.9em}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="box">
+  <header>
+    <img src="icon-180.png" alt="">
+    <h1>ML Tri Training</h1>
+    <p>So kommt die App auf deinen Startbildschirm. Dauert eine Minute.</p>
+  </header>
+
+  <div id="done" hidden>
+    <div class="warn">Die App ist auf diesem Gerät schon installiert.</div>
+    <a class="btn" href="./">App öffnen</a>
+  </div>
+
+  <div id="steps">
+    <details id="ios">
+      <summary>iPhone / iPad</summary>
+      <div id="iosOther" class="warn" hidden>Öffne diese Seite am besten in <b>Safari</b>: Link kopieren und in Safari einfügen.</div>
+      <ol>
+        <li>Diese Seite in <b>Safari</b> öffnen.</li>
+        <li>Auf <b>Teilen</b> tippen <span class="ic">⬆︎</span> (iPhone: unten, evtl. erst auf <span class="ic">•••</span> tippen; iPad: oben rechts).</li>
+        <li>Nach unten scrollen und <b>„Zum Home-Bildschirm“</b> wählen.</li>
+        <li>Oben rechts auf <b>„Hinzufügen“</b> tippen.</li>
+        <li>Die App über das neue Symbol <b>„Tri Training“</b> auf dem Home-Bildschirm öffnen.</li>
+      </ol>
+    </details>
+
+    <details id="android">
+      <summary>Android</summary>
+      <button id="installBtn" class="btn" hidden>Jetzt installieren</button>
+      <ol>
+        <li>Diese Seite in <b>Chrome</b> öffnen.</li>
+        <li>Oben rechts auf <span class="ic">⋮</span> tippen.</li>
+        <li><b>„App installieren“</b> oder <b>„Zum Startbildschirm hinzufügen“</b> wählen.</li>
+        <li>Mit <b>„Installieren“</b> bestätigen.</li>
+        <li>Die App über das neue Symbol <b>„Tri Training“</b> öffnen.</li>
+      </ol>
+    </details>
+
+    <details id="desktop">
+      <summary>Computer (Chrome oder Edge)</summary>
+      <ol>
+        <li>Diese Seite in Chrome oder Edge öffnen.</li>
+        <li>Rechts in der Adresszeile auf das Installieren-Symbol <span class="ic">⊕</span> klicken.</li>
+        <li>Mit <b>„Installieren“</b> bestätigen.</li>
+      </ol>
+      <p>Oder die App einfach im Browser nutzen:</p>
+      <a class="btn" href="./">Im Browser öffnen</a>
+    </details>
+  </div>
+
+  <div class="note">
+    <b>Anmelden:</b> Beim ersten Öffnen meldest du dich mit der E-Mail-Adresse und dem Passwort an,
+    die du von deinem Coach bekommen hast. Deine Daten werden danach automatisch zwischen deinen Geräten abgeglichen.
+  </div>
+</div>
+<script>
+(function(){
+  const ua=navigator.userAgent;
+  const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+  const ios=/iPad|iPhone|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1); // iPad meldet sich als Mac
+  const android=/Android/.test(ua);
+  if(standalone){document.getElementById("done").hidden=false;document.getElementById("steps").hidden=true;return}
+  const open=ios?"ios":android?"android":"desktop";
+  document.getElementById(open).open=true;
+  // in-App-Browser (WhatsApp, Instagram …) oder anderer Browser auf iOS: Safari empfehlen
+  if(ios&&(/CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|Line\//.test(ua)||!/Safari/.test(ua)))document.getElementById("iosOther").hidden=false;
+  if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+  // Android/Chrome: direkter Installieren-Knopf, sobald der Browser es anbietet
+  let ev=null;const b=document.getElementById("installBtn");
+  addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;b.hidden=false;
+    document.getElementById(android?"android":"desktop").open=true;
+    if(!android){document.getElementById("desktop").querySelector("ol").before(b)}});
+  b.onclick=async()=>{if(!ev)return;ev.prompt();const r=await ev.userChoice;ev=null;b.hidden=true;
+    if(r.outcome==="accepted")b.insertAdjacentHTML("afterend","<p><b>Installiert!</b> Du findest die App jetzt auf deinem Startbildschirm.</p>")};
+  addEventListener("appinstalled",()=>{b.hidden=true});
+})();
+</script>
+</body>
+</html>
