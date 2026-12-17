@@ -177,6 +177,12 @@ nav.bar svg{width:22px;height:22px}
 .desc{white-space:pre-wrap;font-size:.88rem}
 .where{display:inline-block;font-size:.72rem;font-weight:600;padding:1px 7px;border-radius:999px;margin-left:6px;background:rgba(127,127,127,.14)}
 .where.w-rolle{color:var(--bike)}.where.w-draussen{color:var(--green)}
+.eqrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;font-size:.72rem}
+.eq{display:inline-block;font-size:.72rem;font-weight:600;padding:1px 8px;border-radius:999px;background:rgba(47,111,143,.14);color:var(--swim);border:1px solid transparent}
+.eq.opt{background:transparent;border:1px dashed var(--swim);font-weight:500}.eq.none{background:rgba(127,127,127,.12);color:var(--ink-soft)}
+.eqbox{font-size:.86rem;margin:8px 0;padding:8px 10px;border-radius:10px;background:rgba(47,111,143,.08)}.eqbox b{display:block;font-size:.8rem;margin-bottom:4px}.eqbox div{margin:3px 0}
+.eqpick{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.eqpick button{font:inherit;font-size:.76rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-soft);cursor:pointer}
+.eqpick button.on{background:var(--swim);border-color:var(--swim);color:#fff}.eqpick button.opt{border:1px dashed var(--swim);color:var(--swim)}
 .wherebox{font-size:.86rem;margin:8px 0;padding:8px 10px;border-radius:10px;background:rgba(127,127,127,.09)}
 .steplist{font-size:.82rem;margin:8px 0 0;padding-left:18px}
 .steplist li{margin:2px 0}
@@ -195,7 +201,7 @@ nav.bar svg{width:22px;height:22px}
 .actual h3{margin:0 0 6px;font-size:.95rem;display:flex;justify-content:space-between;align-items:center}
 .actual .kv{grid-template-columns:repeat(3,1fr);margin:6px 0}
 .actual .note{font-size:.84rem;white-space:pre-wrap;color:var(--ink-soft)}
-.actual .lnk{font-size:.78rem;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0}
+.actual .lnk,label .lnk{font-size:.78rem;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0}
 .fuel{background:var(--green-soft);border-radius:10px;padding:10px 12px;margin-top:10px;font-size:.84rem}
 .fuel b{display:block;font-size:.78rem;margin-bottom:2px}
 table.ex{width:100%;border-collapse:collapse;font-size:.84rem;margin-top:10px}
@@ -440,6 +446,41 @@ const WHERE={rolle:"Rolle",draussen:"Draußen",beides:"Rolle oder draußen"};
 const WHERE_RUN={rolle:"Laufband",draussen:"Draußen",beides:"Band oder draußen"};
 function whereOf(s){const w=s&&s.workoutId?S.workouts.get(s.workoutId):s;return w&&w.where&&WHERE[w.where.o]?{...w.where,label:(w.sport==="run"?WHERE_RUN:WHERE)[w.where.o]}:null}
 function whereTag(x){return x?`<span class="where w-${x.o}">${x.o==="rolle"?"⌂":x.o==="draussen"?"☀":"⇄"} ${x.label}</span>`:""}
+// ---------- Schwimm-Material ----------
+// Explizit setzbar per workout.equipment oder session.equipment, z. B. ["flossen","paddles?"] (? = optional). Leer [] = ohne Material.
+// Fehlt das Feld, wird das Material aus den Hinweisen der Schritte erkannt.
+const EQ=[["flossen","Flossen",/flossen|\bfins?\b/],["paddles","Paddles",/(?<!finger)paddles?\b/],["fingerpaddles","Fingerpaddles",/fingerpaddles?/],
+  ["pullbuoy","Pullbuoy",/pull[\s-]?bu?oy|pullboy|\bpull\b/],["schnorchel","Schnorchel",/schnorchel|snorkel/],["brett","Brett",/schwimmbrett|kickboard|\bbrett\b/],
+  ["bremsschirm","Bremsschirm",/bremsschirm|fallschirm|parachute|widerstandsschirm/],["neo","Neo",/neopren|\bneo\b/]];
+const EQL=Object.fromEntries(EQ.map(e=>[e[0],e[1]]));
+const EQ_OPT=/optional|ggf\.?|nur,? wenn|nach wahl|erlaubt|wer mag/;
+function eqNote(note){const out={};let t=" "+String(note||"").toLowerCase()+" ";
+  if(/ohne (material|equipment|hilfsmittel)/.test(t))t=t.replace(/ohne (material|equipment|hilfsmittel)/g," ");
+  t=t.replace(/ohne ([a-zäöüß-]+)/g," ");
+  EQ.forEach(([k,,re])=>{const g=new RegExp(re.source,"g");let m;while((m=g.exec(t))){
+    const before=t.slice(0,m.index),after=t.slice(m.index+m[0].length);
+    const b=before.split(/[()·–;:+|]/).pop(),a=after.split(/[()·–;:+|]/)[0];
+    const opt=EQ_OPT.test(b)||EQ_OPT.test(a);out[k]=out[k]===true?true:(opt?"opt":true);if(!opt)out[k]=true}});
+  return out}
+function eqParse(arr){const r={};(arr||[]).forEach(x=>{let k=String(x).trim().toLowerCase(),opt=false;if(k.endsWith("?")){opt=true;k=k.slice(0,-1).trim()}
+  const e=EQ.find(e=>e[0]===k||e[1].toLowerCase()===k);if(e)k=e[0];if(k)r[k]={need:opt?"opt":true,m:0,label:EQL[k]||String(x).replace(/\?$/,"").trim()}});return r}
+function eqOf(w,s){
+  const manual=s&&Array.isArray(s.equipment)?s.equipment:(w&&Array.isArray(w.equipment)?w.equipment:null);
+  if(manual)return {items:eqParse(manual),manual:true};
+  const items={};if(!w||w.sport!=="swim")return {items,manual:false};
+  const walk=(steps,mult)=>(steps||[]).forEach(st=>{if(st.kind==="repeat")return walk(st.steps,mult*(+st.count||1));
+    const f=eqNote(st.note);Object.entries(f).forEach(([k,v])=>{const it=items[k]||(items[k]={need:v,m:0,label:EQL[k]});if(v===true)it.need=true;it.m+=(+st.dist||0)*mult})});
+  walk(w.steps,1);return {items,manual:false}}
+function sessEq(s){const w=s&&s.workoutId?S.workouts.get(s.workoutId):null;const sp=(w&&w.sport)||s.sport;
+  if(sp!=="swim"&&!(s&&Array.isArray(s.equipment))&&!(w&&Array.isArray(w.equipment)))return null;return eqOf(w,s)}
+function eqSorted(items){const ord=EQ.map(e=>e[0]);return Object.entries(items).sort((a,b)=>((a[1].need===true?0:1)-(b[1].need===true?0:1))||(ord.indexOf(a[0])-ord.indexOf(b[0])))}
+function eqChips(eq){if(!eq)return"";const a=eqSorted(eq.items);
+  if(!a.length)return `<div class="eqrow"><span class="eq none">🎒 ohne Material</span></div>`;
+  return `<div class="eqrow">🎒 ${a.map(([k,it])=>`<span class="eq${it.need===true?"":" opt"}">${esc(it.label)}${it.need===true?"":" (opt.)"}</span>`).join("")}</div>`}
+function eqPickHtml(w){const it=eqOf(w).items;return EQ.map(([k,l])=>{const x=it[k];return `<button type="button" data-eq="${k}" class="${x?(x.need===true?"on":"opt"):""}">${l}${x&&x.need!==true?" (opt.)":""}</button>`}).join("")}
+function eqBox(eq){if(!eq)return"";const a=eqSorted(eq.items);
+  return `<div class="eqbox"><b>🎒 Material${eq.manual?"":" <span class=\"tag\">(aus den Schritten erkannt)</span>"}</b>
+    ${a.length?a.map(([k,it])=>`<div><span class="eq${it.need===true?"":" opt"}">${esc(it.label)}</span> ${it.need===true?"":"optional"}${it.m?` · ${fmtK(it.m)} m`:""}</div>`).join(""):"<div>Kein Material nötig – Flossen, Paddles &amp; Co. können zu Hause bleiben.</div>"}</div>`}
 function dayDoc(date){return S.plan.get(date)||{date,sessions:[]}}
 async function saveDay(date,doc){
   S.plan.set(date,doc);render();
@@ -506,7 +547,7 @@ function renderPlan(){
       h+=`<div class="sess${s.done?" done":""}"><div class="stripe" style="background:${sportColor(s.sport)}"></div>
         <div class="body" data-act="sess" data-date="${x.key}" data-id="${s.id}">
           <div class="t">${s.time?`<span class="num">${esc(s.time)}</span> · `:""}${esc(s.title)}${s.key?'<span class="key">KEY</span>':""}</div>
-          <div class="d"><span class="tag">${esc(SPORTS[s.sport]||"")}</span>${mi?" · "+fmtDur(mi):""}${k?" · "+fmtK(k)+" kcal":""}${whereTag(whereOf(s))}</div></div>
+          <div class="d"><span class="tag">${esc(SPORTS[s.sport]||"")}</span>${mi?" · "+fmtDur(mi):""}${k?" · "+fmtK(k)+" kcal":""}${whereTag(whereOf(s))}</div>${eqChips(sessEq(s))}</div>
         <button class="chk${s.done?" on":""}" data-act="toggle" data-date="${x.key}" data-id="${s.id}" aria-label="Erledigt">${s.done?"✓":""}</button></div>`});
     h+=`<button class="add" data-act="addsess" data-date="${x.key}">+ Einheit</button></section>`});
   return h}
@@ -530,7 +571,7 @@ function renderWorkouts(){
   let arr=[...S.workouts.values()].map(w=>{const st=wStats(w);return {w,st,it:wIntensity(w),dn:wDone(w.id)}});
   const total=arr.length;
   arr=arr.filter(x=>(F.sp==="all"||x.w.sport===F.sp)&&(F.du==="all"||durB(x.st.min)===F.du)&&(F.it==="all"||x.it===F.it)&&(!F.done||x.dn.n)
-    &&(!F.q||(x.w.name+" "+(x.w.tags||"")).toLowerCase().includes(F.q.toLowerCase())));
+    &&(!F.q||(x.w.name+" "+(x.w.tags||"")+" "+Object.values(eqOf(x.w).items).map(i=>i.label).join(" ")).toLowerCase().includes(F.q.toLowerCase())));
   const so={name:(a,b)=>(ORD[a.w.sport]-ORD[b.w.sport])||a.w.name.localeCompare(b.w.name),dur:(a,b)=>a.st.min-b.st.min,
     int:(a,b)=>(IO[b.it]-IO[a.it])||a.st.min-b.st.min,last:(a,b)=>(b.dn.last||"").localeCompare(a.dn.last||"")||b.dn.n-a.dn.n};
   arr.sort(so[F.sort]||so.name);
@@ -550,7 +591,7 @@ function renderWorkouts(){
       <div class="mt num">${fmtDur(st.min)}${w.sport==="bike"?" · Ø "+Math.round(st.avgW)+" W · "+fmtK(st.kj)+" kJ":""}${w.sport==="run"?" · "+f1(st.km)+" km · Ø "+pace(st.avgKmh)+"/km":""}${w.sport==="swim"?" · "+fmtK(st.m)+" m · Ø "+fmtP100(st.p100)+"/100 m":""}${w.sport==="strength"?" · "+st.n+" Übungen":""} · ${fmtK(st.kcal)} kcal</div>
       <div class="row between" style="margin-top:6px"><div class="chips" style="margin:0"><span class="it-${it}">${INT_L[it]}</span>${dn.n?`<span>✓ ${dn.n}× · zuletzt ${fmtDate(parseIso(dn.last))}</span>`:""}${w.src?`<span>${esc(w.src)}</span>`:""}</div>
       <div class="row" style="gap:6px">${w.sport==="bike"?`<button class="btn sm ghost" data-act="ridewk" data-id="${esc(w.id)}">▶</button>`:""}<button class="btn sm ghost" data-act="toplan" data-id="${esc(w.id)}">+ Plan</button></div></div>
-      ${profileSvg(w)}</div>`});
+      ${w.sport==="swim"?eqChips(eqOf(w)):""}${profileSvg(w)}</div>`});
   return h+"</div>"}
 function toPlanSheet(w){
   const d=iso(new Date());
@@ -793,6 +834,7 @@ function sessionSheet(date,id){
     ${st&&w.sport==="run"?`<div><b class="num">${f1(st.km)}</b><span>km</span></div><div><b class="num">${pace(st.avgKmh)}</b><span>Ø /km</span></div>`:""}
     ${st&&w.sport==="swim"?`<div><b class="num">${fmtK(st.m)} m</b><span>Distanz</span></div><div><b class="num">${fmtP100(st.p100)}</b><span>Ø /100 m</span></div>`:""}</div>
     ${(()=>{const x=whereOf(s);return x?`<div class="wherebox"><b>${x.label}</b>${x.why?" – "+esc(x.why):""}</div>`:""})()}
+    ${eqBox(sessEq(s))}
     ${s.desc?`<div class="desc">${esc(s.desc)}</div>`:""}
     ${(()=>{const f=sessFuel(s);return `<div class="fuel"><b>Verpflegung</b><div>${esc(f.during)}</div>${f.before?`<div><span class="tag">Vorher:</span> ${esc(f.before)}</div>`:""}${f.after?`<div><span class="tag">Danach:</span> ${esc(f.after)}</div>`:""}</div>`})()}`;
   if(w){h+=profileSvg(w,true)+stepListHtml(w)}
@@ -926,6 +968,7 @@ function drawBuilder(){
   el.innerHTML=`<h2>${w._new?"Neues Workout":"Workout bearbeiten"}</h2>
     <label>Name</label><input id="wbname" value="${esc(w.name)}">
     <label>Intensität</label><select id="wbint"><option value="">Automatisch (${INT_L[wIntensity({...w,intensity:""})]})</option>${Object.entries(INT_L).map(([k,v])=>`<option value="${k}" ${w.intensity===k?"selected":""}>${v}</option>`).join("")}</select>
+    ${w.sport==="swim"?`<label>Material <span class="tag">${Array.isArray(w.equipment)?'manuell · <button class="lnk" type="button" data-a="eqauto">automatisch erkennen</button>':"automatisch erkannt · antippen zum Ändern"}</span></label><div class="eqpick" id="wbeq">${eqPickHtml(w)}</div>`:""}
     <div class="kv" id="wbstats">${statsHtml(w,st)}</div>
     <div id="wbprof">${profileSvg(w,true)}</div>
     <div>${steps}</div>
@@ -934,12 +977,17 @@ function drawBuilder(){
     ${w._new||w.sport==="swim"?(w._new?"":`<button class="btn ghost" type="button" data-a="dup">Duplizieren</button><button class="btn danger" type="button" data-a="del">Löschen</button>`):`<button class="btn gold" type="button" data-a="export">${w.sport==="bike"?"Export Garmin/Zwift":"Export Garmin"}</button><button class="btn ghost" type="button" data-a="dup">Duplizieren</button><button class="btn danger" type="button" data-a="del">Löschen</button>`}</div>`;
   el.querySelector("#wbname").oninput=e=>{w.name=e.target.value};
   {const wi=el.querySelector("#wbint");if(wi)wi.onchange=()=>{w.intensity=wi.value}}
+  {const ep=el.querySelector("#wbeq");if(ep)ep.onclick=ev=>{const b=ev.target.closest("[data-eq]");if(!b)return;const cur=eqOf(w).items,k=b.dataset.eq;
+    const st=cur[k]?(cur[k].need===true?"opt":"off"):"on";const arr=Object.entries(cur).filter(([x])=>x!==k).map(([x,it])=>x+(it.need===true?"":"?"));
+    if(st==="on")arr.push(k);else if(st==="opt")arr.push(k+"?");w.equipment=arr;drawBuilder()}}
+  {const ea=el.querySelector('[data-a="eqauto"]');if(ea)ea.onclick=()=>{delete w.equipment;drawBuilder()}}
   el.querySelectorAll("[data-p]").forEach(inp=>{inp.addEventListener(inp.tagName==="SELECT"?"change":"input",()=>{
     const p=inp.dataset.p.split(".").map(Number),k=inp.dataset.k;let s=p.length===2?w.steps[p[0]].steps[p[1]]:w.steps[p[0]];
     let v=inp.value;if(k==="dur")v=Math.round((+v||0)*60);else if(["lo","hi","count","dist","off","rest"].includes(k))v=+v||0;s[k]=v;
     if(k==="lo"&&(+s.hi<+s.lo))s.hi=s.lo;
     const hint=el.querySelector(`[data-hint="${inp.dataset.p}"]`);if(hint&&s.kind!=="repeat")hint.textContent=targetText(w.sport,s);
-    el.querySelector("#wbstats").innerHTML=statsHtml(w,wStats(w));el.querySelector("#wbprof").innerHTML=profileSvg(w,true)})});
+    el.querySelector("#wbstats").innerHTML=statsHtml(w,wStats(w));el.querySelector("#wbprof").innerHTML=profileSvg(w,true);
+    {const ep=el.querySelector("#wbeq");if(ep&&k==="note")ep.innerHTML=eqPickHtml(w)}})});
   el.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const p=b.dataset.del.split(".").map(Number);
     if(p.length===2)w.steps[p[0]].steps.splice(p[1],1);else w.steps.splice(p[0],1);drawBuilder()});
   el.querySelectorAll("[data-addin]").forEach(b=>b.onclick=()=>{w.steps[+b.dataset.addin].steps.push(newStep(w.sport,"rest"));drawBuilder()});
