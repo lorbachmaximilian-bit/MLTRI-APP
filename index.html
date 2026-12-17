@@ -118,8 +118,19 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     signups:async()=>{const{data,error}=await sb.rpc("my_signups");if(error)throw error;return data||[]},
     setSignup:async(id,status,note)=>{const{data,error}=await sb.rpc("set_signup_status",{signup:id,new_status:status,note:note??null});if(error)throw error;return data},
     promo:async()=>{const{data,error}=await sb.rpc("coaching_promo");if(error)throw error;return data},
+    slots:async()=>{const{data,error}=await sb.rpc("slots_coach");if(error)throw error;return data||[]},
+    slotAdd:async(starts,mins,kind,place)=>{const{data,error}=await sb.rpc("slot_add",{starts,mins,kind,place:place||null});if(error)throw error;return data},
+    slotSet:async(slot,status)=>{const{data,error}=await sb.rpc("slot_set",{slot,new_status:status});if(error)throw error;return data},
     view:id=>{if(id)sessionStorage.setItem(ACT,id);else sessionStorage.removeItem(ACT);location.reload()},
     acting:()=>acting
+  };
+  /* Athlet: mein Coach, Termine buchen */
+  window.triClient={
+    coach:async()=>{const{data,error}=await sb.rpc("my_coach");if(error)throw error;return data},
+    slots:async()=>{const{data,error}=await sb.rpc("slots_client");if(error)throw error;return data||[]},
+    book:async(slot,note)=>{const{data,error}=await sb.rpc("slot_book",{slot,note:note||null});if(error)throw error;return data},
+    request:async(starts,mins,kind,note)=>{const{data,error}=await sb.rpc("slot_request",{starts,mins,kind,note:note||null});if(error)throw error;return data},
+    cancel:async slot=>{const{data,error}=await sb.rpc("slot_cancel",{slot});if(error)throw error;return data}
   };
   /* Gemeinsame Bibliothek: Workouts der Coaches (nur lesen). Offline aus dem letzten Stand. */
   const LK="trisys:lib";
@@ -153,7 +164,7 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     localStorage.setItem(AK,JSON.stringify(full));return full;
   }
   function run(app){document.open();document.write(app.html);document.close();
-    if(acting){delete window.triIntervals;delete window.triCoach.info; // Coach-Ansicht: Kopfleiste mit Name + zurück
+    if(acting){delete window.triIntervals;delete window.triCoach.info;delete window.triClient; // Coach-Ansicht: Kopfleiste mit Name + zurück
       const b=document.createElement("div");
       b.style.cssText="position:sticky;top:0;z-index:30;background:#c9a227;color:#00432A;font:600 14px Inter,system-ui,sans-serif;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.2)";
       b.innerHTML='<span>Ansicht: <b></b></span><button style="width:auto;margin:0;padding:6px 12px;border:0;border-radius:8px;background:#00432A;color:#fff;font:inherit">Zurück zu mir</button>';

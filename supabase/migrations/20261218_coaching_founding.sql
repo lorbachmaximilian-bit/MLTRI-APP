@@ -12,12 +12,9 @@ alter table public.coaching_settings
   add column if not exists founding_months int not null default 3;
 alter table public.coaching_signups add column if not exists founding boolean not null default false;
 
-update public.coaching_settings set promo_slots = 5,
-  promo_text = 'Die ersten 5 Anmeldungen über die App bekommen bei einer Laufzeit ab 6 Monaten einen Monat gratis.'
-where id = 1;
-
--- Testanmeldung vom Go-live entfernen
-delete from public.coaching_signups where email = 'claude-test@example.com';
+-- Datenschritt (von Maximilian im SQL Editor ausgeführt, nicht Teil der Migration):
+--   update public.coaching_settings set promo_slots = 5, promo_text = 'Die ersten 5 Anmeldungen über die App bekommen bei einer Laufzeit ab 6 Monaten einen Monat gratis.' where id = 1;
+--   delete from public.coaching_signups where email = 'claude-test@example.com';
 
 create or replace function public.coaching_promo()
 returns jsonb
