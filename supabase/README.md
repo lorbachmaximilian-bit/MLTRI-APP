@@ -11,7 +11,7 @@ Stand 17.12.2026: Supabase-Projekt mltri-app (Frankfurt) angelegt, Schema einges
 - **Row Level Security**: jeder sieht und ändert nur seine eigenen Zeilen. Das ist gleich die Grundlage für Coaching-Kunden. Für Coach-Zugriff kommt später eine Tabelle `coach_clients (coach_id, client_id)` und eine zusätzliche Lese-Policy dazu.
 
 ## Lader (`loader.html` → später `index.html`)
-1. Anmeldung per **E-Mail-Code** (6 Ziffern statt Link, weil ein Link in der installierten PWA im Browser statt in der App aufgehen würde). `shouldCreateUser:false`: nur angelegte Konten können sich anmelden, Fremde nicht.
+1. Anmeldung mit **E-Mail + Passwort** (E-Mail-Vorlagen lassen sich ohne eigenes SMTP nicht ändern, daher kein Code-Login). Registrierung ist aus; Konten legt Maximilian im Dashboard an (Users → Add user, Auto Confirm). Die Sitzung bleibt gespeichert, Anmeldung also nur einmal pro Gerät.
 2. `window.claude.use("db")` bleibt dieselbe Schnittstelle wie heute. localStorage ist der Offline-Cache, jede Änderung geht in eine Warteschlange und wird zu Supabase hochgeladen, sobald Netz da ist.
 3. Beim Start: Änderungen seit dem letzten Abgleich holen (max. 4 s warten, sonst offline weiter), danach Live-Abgleich über Supabase Realtime, plus erneutes Holen beim Zurückkehren in die App.
 4. **Migration**: beim allerersten Abgleich lädt der Lader alle lokalen Einträge hoch, die der Server noch nicht kennt. Da die Daten auf dem Handy schon im localStorage derselben Adresse liegen, wandern die 177 Dokumente beim ersten Login automatisch nach Supabase.
@@ -22,7 +22,7 @@ Cacht Lader, Icons und die Supabase-Bibliothek; Anfragen an `*.supabase.co` werd
 
 ## Einrichtung, Reihenfolge
 1. Supabase-Projekt anlegen (Region EU, z. B. Frankfurt), `schema.sql` ausführen.
-2. Auth: E-Mail-Anmeldung an, Registrierung aus; in der E-Mail-Vorlage „Magic Link“ `{{ .Token }}` einfügen, damit der Code in der Mail steht. Maximilians Konto einmal anlegen.
+2. Auth: E-Mail-Anmeldung an, Registrierung aus. Maximilians Konto mit Passwort anlegen (Auto Confirm).
 3. Projekt-URL und anon-Key in den Lader einsetzen.
 4. Repo: heutige `index.html` → `app.html` (Shim bleibt drin, stört nicht), `loader.html` → `index.html`, neues `sw.js`.
 5. Erste Version in `app_versions` einspielen und aktiv setzen.

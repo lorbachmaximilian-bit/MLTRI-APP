@@ -132,21 +132,17 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     run(app);
   }
 
-  /* ---------- Anmeldung per E-Mail-Code ---------- */
+  /* ---------- Anmeldung mit E-Mail + Passwort (Konten legt nur der Admin im Supabase-Dashboard an) ---------- */
   let session=null;
   function showLogin(msg){
     document.body.innerHTML='<div class="box"><h2>ML Tri Training</h2>'+
-      '<form id="f1"><input id="em" type="email" placeholder="E-Mail" autocomplete="email" required><button>Code senden</button></form>'+
-      '<form id="f2" hidden><input id="cd" inputmode="numeric" placeholder="6-stelliger Code" autocomplete="one-time-code" required><button>Anmelden</button></form>'+
+      '<form id="f1"><input id="em" type="email" placeholder="E-Mail" autocomplete="username" required>'+
+      '<input id="pw" type="password" placeholder="Passwort" autocomplete="current-password" required><button>Anmelden</button></form>'+
       '<div class="msg" id="msg"></div></div>';
     const m=t=>document.getElementById("msg").textContent=t||"";m(msg);
-    document.getElementById("f1").onsubmit=async e=>{e.preventDefault();m("sende …");
-      const{error}=await sb.auth.signInWithOtp({email:em.value.trim(),options:{shouldCreateUser:false}});
-      if(error){m("Fehler: "+error.message);return}
-      f1.hidden=true;f2.hidden=false;m("Code wurde per E-Mail geschickt.")};
-    document.getElementById("f2").onsubmit=async e=>{e.preventDefault();m("prüfe …");
-      const{data,error}=await sb.auth.verifyOtp({email:em.value.trim(),token:cd.value.trim(),type:"email"});
-      if(error){m("Code falsch oder abgelaufen.");return}
+    document.getElementById("f1").onsubmit=async e=>{e.preventDefault();m("prüfe …");
+      const{data,error}=await sb.auth.signInWithPassword({email:em.value.trim(),password:pw.value});
+      if(error){m(navigator.onLine?"E-Mail oder Passwort falsch.":"Keine Internetverbindung.");return}
       session=data.session;m("lade …");start()};
   }
 
