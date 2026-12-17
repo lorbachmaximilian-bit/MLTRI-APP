@@ -11,6 +11,9 @@
 //   ?days=14      wie viele Tage ab heute
 //   ?force=1      alles neu senden, auch wenn unverändert
 //   ?inspect=1    Ergebnis von intervals.icu in docs sync/inspect ablegen
+//   ?wellness_from=YYYY-MM-DD  Gesundheitsdaten ab diesem Tag holen (Nachladen der Historie)
+// Außerdem: Gesundheitsdaten (Ruhepuls, HRV, Schlaf, Schritte …) der letzten 7 Tage → health/<datum>,
+//   einmal am Tag die letzten 400 Tage (intervals.icu holt von Garmin höchstens ein Jahr Historie).
 // Außerdem: fertige Aktivitäten (Garmin → intervals.icu) der letzten 3 Tage landen im Tagebuch (log/...).
 // Ohne Login: gleicht nur ab und gibt keine Plandaten preis.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
@@ -38,7 +41,7 @@ const hash = async (s: string) =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))))
     .slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
 
-type Opts = { dry: boolean; only: string; force: boolean; inspect: boolean; days: number };
+type Opts = { dry: boolean; only: string; force: boolean; inspect: boolean; days: number; wellnessFrom: string };
 
 // Plan eines Nutzers als intervals.icu-Termine
 async function buildEvents(sb: SupabaseClient, uid: string, from: string, to: string, doneIds?: Set<string>): Promise<IcuEvent[]> {
@@ -124,6 +127,34 @@ async function importActivities(sb: SupabaseClient, uid: string, icu: Icu, from:
   return imported;
 }
 
+// Gesundheitsdaten von intervals.icu (kommen dort von Garmin) als health/<datum> ablegen.
+// Alle einfachen Werte werden übernommen; nur geänderte Tage werden geschrieben.
+async function importWellness(sb: SupabaseClient, uid: string, icu: Icu, oldest: string, newest: string) {
+  const rows = ((await icu(`/wellness?oldest=${oldest}&newest=${newest}`)) || []) as Record<string, unknown>[];
+  const { data: have } = await sb.from("docs").select("path,data").eq("user_id", uid)
+    .gte("path", `health/${oldest}`).lte("path", `health/${newest}`);
+  const old = new Map((have || []).map((r) => [r.path, JSON.stringify(r.data)]));
+  const up: { user_id: string; path: string; data: Record<string, unknown>; deleted: boolean }[] = [];
+  for (const w of rows) {
+    const date = String(w.id || "");
+    if (!/^\d{4}-\d\d-\d\d$/.test(date)) continue;
+    const d: Record<string, unknown> = { date, src: "intervals" };
+    for (const [k, v] of Object.entries(w)) {
+      if (k === "id" || k === "updated" || v === null || v === "" || typeof v === "object") continue;
+      d[k] = v;
+    }
+    if (Object.keys(d).length <= 2) continue; // leerer Tag
+    const path = `health/${date}`;
+    if (old.get(path) === JSON.stringify(d)) continue;
+    up.push({ user_id: uid, path, data: d, deleted: false });
+  }
+  for (let i = 0; i < up.length; i += 500) {
+    const { error } = await sb.from("docs").upsert(up.slice(i, i + 500), { onConflict: "user_id,path" });
+    if (error) throw error;
+  }
+  return up.length;
+}
+
 // Abgleich für einen Nutzer mit seinem Schlüssel
 async function syncUser(sb: SupabaseClient, uid: string, key: string, o: Opts) {
   const auth = "Basic " + btoa("API_KEY:" + key);
@@ -142,9 +173,10 @@ async function syncUser(sb: SupabaseClient, uid: string, key: string, o: Opts) {
   const { data: st } = await sb.from("docs").select("data").eq("user_id", uid).eq("path", STATE).maybeSingle();
   const sent: Record<string, string> = (st?.data?.sent as Record<string, string>) || {};
   const done: Record<string, string> = (st?.data?.imported as Record<string, string>) || {};
+  let wellnessFull = (st?.data?.wellnessFull as string) || "";
   const saveState = (extra: Record<string, unknown>) =>
     sb.from("docs").upsert(
-      { user_id: uid, path: STATE, data: { sent, imported: done, last: new Date().toISOString(), from, to, ...extra }, deleted: false },
+      { user_id: uid, path: STATE, data: { sent, imported: done, wellnessFull, last: new Date().toISOString(), from, to, ...extra }, deleted: false },
       { onConflict: "user_id,path" },
     );
 
@@ -182,6 +214,12 @@ async function syncUser(sb: SupabaseClient, uid: string, key: string, o: Opts) {
 
     // 3. Fertige Aktivitäten der letzten Tage ins Tagebuch holen
     const imported = o.only ? [] : await importActivities(sb, uid, icu, from, done);
+    // Gesundheitsdaten: ein Fehler hier soll den Plan-Abgleich nicht stören
+    // Einmal am Tag das letzte Jahr nachziehen (für Historie, die intervals.icu später von Garmin holt), sonst 7 Tage.
+    const fullDone = st?.data?.wellnessFull === from;
+    const health = o.only ? 0 : await importWellness(sb, uid, icu, o.wellnessFrom || addDays(from, fullDone ? -7 : -400), from)
+      .then((n) => { if (!fullDone) wellnessFull = from; return n; })
+      .catch((e) => "Fehler: " + String((e as Error).message || e).slice(0, 200));
 
     if (o.inspect) {
       const list = (await icu(`/events?oldest=${from}&newest=${to}&category=WORKOUT`)) as any[];
@@ -197,7 +235,7 @@ async function syncUser(sb: SupabaseClient, uid: string, key: string, o: Opts) {
     }
 
     await saveState({ error: null });
-    return { ok: true, sent: todo.length, removed: removed.length, imported, unchanged: events.length - todo.length };
+    return { ok: true, sent: todo.length, removed: removed.length, imported, health, unchanged: events.length - todo.length };
   } catch (e) {
     const msg = String((e as Error).message || e);
     // Fehler beim Nutzer ablegen, damit die App ihn anzeigen kann (z. B. falscher Schlüssel)
@@ -215,6 +253,7 @@ Deno.serve(async (req) => {
     force: url.searchParams.get("force") === "1",
     inspect: url.searchParams.get("inspect") === "1",
     days: Math.min(Math.max(parseInt(url.searchParams.get("days") || "14") || 14, 1), 42),
+    wellnessFrom: /^\d{4}-\d\d-\d\d$/.test(url.searchParams.get("wellness_from") || "") ? url.searchParams.get("wellness_from")! : "",
   };
   let onlyUser = url.searchParams.get("user") || "";
 
