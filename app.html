@@ -239,6 +239,17 @@ table.ex td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:t
 .fb ul{margin:4px 0 10px;padding-left:18px}.fb li{margin:3px 0;font-size:.88rem}
 .fb .lbl{font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);margin-top:10px}
 .fb p{margin:6px 0;font-size:.9rem}
+.cfb{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.cfb .m{max-width:92%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;line-height:1.4}
+.cfb .m.c{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px}
+.cfb .m.me{align-self:flex-end;background:var(--green);color:#fff;border-bottom-right-radius:4px}
+.cfb .m .who{display:block;font-size:.7rem;font-weight:700;opacity:.7;margin-bottom:3px}
+.cfb .m ul{margin:6px 0 0;padding-left:18px;white-space:normal}.cfb .m li{margin:3px 0}
+.cfb .wait{font-size:.8rem;color:var(--ink-soft);font-style:italic}
+.fbin{display:flex;gap:8px;align-items:flex-end;margin-top:10px}.fbin textarea{min-height:44px;flex:1}
+.fbdot{display:inline-block;font-size:.68rem;font-weight:700;border-radius:20px;padding:2px 8px;margin-left:6px;background:var(--gold-soft,#f4e7c3);color:var(--ink);vertical-align:middle}
+.fbdot.q{background:var(--green);color:#fff}
+nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:var(--gold,#d4a017)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips span{background:var(--bg);border-radius:20px;padding:4px 10px;font-size:.76rem}
 .trow{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:6px;font-size:.8rem;padding:6px 0;border-top:1px solid var(--line)}
 .trow.hd{font-weight:600;color:var(--ink-soft);border-top:0;font-size:.72rem}
@@ -291,7 +302,7 @@ table.ex td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:t
 // ---------- State ----------
 const DEFAULT_SETTINGS={goal:"",ftp:270,weight:70,runThr:15.0,runEasy:12.0,css:"",ftpHistory:[]};
 const S={settings:{...DEFAULT_SETTINGS},workouts:new Map(),plan:new Map(),log:[],health:new Map(),
-  view:"plan",weekStart:mondayOf(new Date()),db:null,dl:null,ready:false,logRange:28,logTab:"list",statsWeek:mondayOf(new Date()),feedback:[]};
+  view:"plan",weekStart:mondayOf(new Date()),db:null,dl:null,ready:false,logRange:28,logTab:"list",statsWeek:mondayOf(new Date()),feedback:[],sfb:new Map()};
 const SPORTS={bike:"Rad",run:"Laufen",swim:"Schwimmen",strength:"Kraft",other:"Sonstiges"};
 const TYPES={warmup:"Aufwärmen",active:"Belastung",rest:"Erholung",cooldown:"Cool-down"};
 const WD=["Mo","Di","Mi","Do","Fr","Sa","So"];
@@ -520,12 +531,15 @@ async function connect(){
   if(window.triLibrary){S.libW=new Map(window.triLibrary.cached().map(w=>[w.id,w]));
     window.triLibrary.load().then(l=>{S.libW=new Map(l.map(w=>[w.id,w]));render()}).catch(()=>{})}
   db.collection("health").onSnapshot(q=>{S.health=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
+  db.collection("sessfb").onSnapshot(q=>{S.sfb=new Map(q.docs.map(d=>[d.id,d.data()]));render();fbRefresh()},()=>{});
   db.collection("feedback").onSnapshot(q=>{S.feedback=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.id.localeCompare(a.id));render()},()=>{});
 }
 
 // ---------- Render ----------
 function render(){
   document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===S.view));
+  {const lb=document.querySelector('#nav button[data-v="log"]');if(lb){const n=fbUnseenCount();let d=lb.querySelector(".nd");
+    if(n&&!d){d=document.createElement("i");d.className="nd";lb.appendChild(d)}else if(!n&&d)d.remove()}}
   const m=document.getElementById("main");
   if(S.view==="plan")m.innerHTML=renderPlan();
   else if(S.view==="workouts")m.innerHTML=renderWorkouts();
@@ -687,14 +701,65 @@ function renderWeekStats(){
     ${weeks.slice().reverse().filter(x=>x.d.istT).map(x=>`<div class="trow num" style="grid-template-columns:1fr .9fr .9fr .9fr .9fr"><span>${fmtDate(x.ws)}</span><span>${f1(x.d.istT/60)} h</span><span>${fmtK(x.d.kistT)}</span><span>${x.d.bikeNP?x.d.bikeNP+" W":"–"}</span><span>${x.d.swimBest?fmtP100(x.d.swimBest):"–"}</span></div>`).join("")}</div></div>`;
   return h}
 function renderFeedback(){
-  if(!S.feedback.length)return `<div class="empty">Noch kein Wochenfeedback. Claude schreibt es jeden Sonntag hier hinein.</div>`;
-  let h=`<div class="list">`;
+  let h=`<h3 class="sectiontitle" style="margin-top:4px">Zu deinen Einheiten</h3>`;
+  const items=[...S.sfb.entries()].filter(([,d])=>d&&(d.msgs||[]).length).sort((a,b)=>(b[1].date||"").localeCompare(a[1].date||"")||(fbLast(b[1]).ts||"").localeCompare(fbLast(a[1]).ts||"")).slice(0,40);
+  if(!items.length)h+=`<div class="empty">Noch kein Feedback zu einzelnen Einheiten. Sobald eine Einheit von Garmin im Tagebuch landet, schreibt dein Coach hier sein Feedback dazu, meist innerhalb einer Stunde.</div>`;
+  else{h+=`<div class="list">`;items.forEach(([id,d])=>{const c=(d.msgs||[]).filter(m=>m.from==="coach").pop();const dt=parseIso(d.date||iso(new Date()));
+    h+=`<div class="card" data-act="openfb" data-id="${esc(id)}" style="cursor:pointer"><div class="row between"><div class="t">${esc(d.title||SPORTS[d.sport]||"Einheit")}${fbBadge(id)}</div><span class="tag num">${WD[(dt.getDay()+6)%7]} ${fmtDate(dt)}</span></div>
+      ${c?`<div class="d" style="margin-top:4px">${esc(fbShort(c.text))}</div>`:""}</div>`});h+=`</div>`}
+  h+=`<h3 class="sectiontitle">Wochenfeedback</h3>`;
+  if(!S.feedback.length)return h+`<div class="empty">Noch kein Wochenfeedback. Claude schreibt es jeden Sonntag hier hinein.</div>`;
+  h+=`<div class="list">`;
   S.feedback.forEach(f=>{const ws=parseIso(f.id),we=addDays(ws,6);const L=(t,a)=>a&&a.length?`<div class="lbl">${t}</div><ul>${a.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
     h+=`<div class="card fb"><h3>${esc(f.title||"Wochenfeedback")}</h3><div class="wk">${fmtDate(ws)} – ${fmtDate(we)}${we.getFullYear()}${f.rating?" · "+esc(f.rating):""}</div>
       ${f.chips&&f.chips.length?`<div class="chips">${f.chips.map(c=>`<span>${esc(c)}</span>`).join("")}</div>`:""}
       ${f.summary?`<p>${esc(f.summary)}</p>`:""}
       ${L("Fortschritte",f.progress)}${L("Baustellen",f.issues)}${L("Fokus nächste Woche",f.focus)}</div>`});
   return h+"</div>"}
+// ---------- Coach-Feedback zu einzelnen Einheiten (Dokumente sessfb/<log-id>) ----------
+// Form: {logId,date,sport,title,msgs:[{from:"coach"|"me",text,questions?:[..],ts}]}. Claude schreibt die coach-Nachrichten
+// (geplante Aufgabe, stündlich), die App hängt Antworten des Athleten an.
+function fbLast(d){const m=(d&&d.msgs)||[];return m[m.length-1]||{}}
+function fbShort(t){t=String(t||"").replace(/\s+/g," ").trim();return t.length>140?t.slice(0,137)+" …":t}
+function fbSeenMap(){try{return JSON.parse(localStorage.getItem("mltri_fbseen")||"{}")}catch(_){return{}}}
+function fbCoachN(d){return((d&&d.msgs)||[]).filter(m=>m.from==="coach").length}
+function fbMarkSeen(id){const m=fbSeenMap();const n=fbCoachN(S.sfb.get(id));if(m[id]===n)return;m[id]=n;try{localStorage.setItem("mltri_fbseen",JSON.stringify(m))}catch(_){};render()}
+function fbUnseen(id){const d=S.sfb.get(id);const n=fbCoachN(d);return n>((fbSeenMap()[id])||0)}
+function fbUnseenCount(){let n=0;S.sfb.forEach((d,id)=>{if(fbUnseen(id))n++});return n}
+function fbOpenQ(id){const l=fbLast(S.sfb.get(id));return l.from==="coach"&&(l.questions||[]).length>0}
+function fbBadge(id){const d=S.sfb.get(id);if(!d||!(d.msgs||[]).length)return"";
+  if(fbOpenQ(id))return`<span class="fbdot q">Frage an dich</span>`;
+  if(fbUnseen(id))return`<span class="fbdot">Neues Feedback</span>`;
+  return`<span class="fbdot" style="background:var(--bg)">💬</span>`}
+function fbPaneHtml(id){const d=S.sfb.get(id);const msgs=(d&&d.msgs)||[];
+  if(!msgs.length)return`<div class="empty" style="margin:6px 0">Noch kein Feedback zu dieser Einheit. Dein Coach schaut sich neue Einheiten etwa einmal pro Stunde an und schreibt dann hier. Du kannst auch schon jetzt etwas dazu schreiben.</div>${fbInputHtml()}`;
+  const fmtTs=t=>{if(!t)return"";const x=new Date(t);return isNaN(x)?"":fmtDate(x)+" "+pad(x.getHours())+":"+pad(x.getMinutes())};
+  const body=msgs.map(m=>m.from==="coach"
+    ?`<div class="m c"><span class="who">Coach · ${fmtTs(m.ts)}</span>${esc(m.text||"")}${(m.questions||[]).length?`<ul>${m.questions.map(q=>`<li><b>${esc(q)}</b></li>`).join("")}</ul>`:""}</div>`
+    :`<div class="m me"><span class="who">Du · ${fmtTs(m.ts)}</span>${esc(m.text||"")}</div>`).join("");
+  const last=msgs[msgs.length-1];
+  return`<div class="cfb">${body}${last.from==="me"?`<div class="wait">Dein Coach antwortet bei der nächsten Runde (etwa stündlich).</div>`:""}</div>${fbInputHtml(fbOpenQ(id))}`}
+function fbInputHtml(q){return`<div class="fbin"><textarea id="fbtext" rows="2" placeholder="${q?"Antwort auf die Fragen …":"Antworten oder etwas ergänzen …"}"></textarea><button class="btn" type="button" data-a="fbsend">Senden</button></div>`}
+let FBCTX=null; // {el,id,meta}: offenes Feedback-Fenster, wird bei neuen Daten neu gezeichnet
+function fbMount(el,id,meta){const box=el.querySelector('[data-pane="fb"]');if(!box)return;
+  const draw=()=>{const keep=box.querySelector("#fbtext");const txt=keep?keep.value:"";box.innerHTML=fbPaneHtml(id);
+    const ta=box.querySelector("#fbtext");if(ta)ta.value=txt;
+    box.querySelector('[data-a="fbsend"]').onclick=()=>fbSend(id,meta,box)};
+  FBCTX={el,id,meta,draw};draw()}
+function fbRefresh(){if(!FBCTX)return;if(!document.body.contains(FBCTX.el)){FBCTX=null;return}
+  const box=FBCTX.el.querySelector('[data-pane="fb"]');FBCTX.draw();if(box&&!box.hidden)fbMarkSeen(FBCTX.id)}
+async function fbSend(id,meta,box){const ta=box.querySelector("#fbtext");const text=(ta&&ta.value||"").trim();if(!text)return;
+  const d=clone(S.sfb.get(id)||{logId:id,date:meta.date,sport:meta.sport,title:meta.title,msgs:[]});d.msgs=d.msgs||[];
+  d.msgs.push({from:"me",text,ts:new Date().toISOString()});S.sfb.set(id,d);ta.value="";FBCTX&&FBCTX.draw();render();
+  if(S.db)try{await S.db.doc("sessfb/"+id).set(d);toast("Gesendet")}catch(_){toast("Senden fehlgeschlagen")}}
+// Reiter „Einheit | Feedback“ über einem Sheet. main = bisheriger Inhalt
+function fbTabs(id,first,label){const n=fbOpenQ(id)?" ❓":fbUnseen(id)?" •":"";
+  return`<div class="seg" data-fbtabs style="margin:4px 0 10px"><button type="button" data-tab="main" class="${first==="fb"?"":"on"}">${label||"Einheit"}</button><button type="button" data-tab="fb" class="${first==="fb"?"on":""}">Feedback${n}</button></div>`}
+function fbWire(el,id,meta,first){const tabs=el.querySelector("[data-fbtabs]");if(!tabs)return;
+  fbMount(el,id,meta);
+  const show=t=>{tabs.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
+    el.querySelectorAll("[data-pane]").forEach(p=>p.hidden=p.dataset.pane!==t);if(t==="fb"){fbMarkSeen(id);const b=tabs.querySelector('[data-tab="fb"]');b.textContent="Feedback"}};
+  tabs.querySelectorAll("button").forEach(b=>b.onclick=()=>show(b.dataset.tab));show(first==="fb"?"fb":"main")}
 // ---------- Gesundheit (Garmin über intervals.icu, Dokumente health/<datum>) ----------
 const HM=[ // Feld, Name, Anzeige, höher ist besser?
   ["restingHR","Ruhepuls",v=>Math.round(v)+" bpm",false],
@@ -757,7 +822,7 @@ function renderLogList(){
   h+=`<div class="list">`;
   S.log.slice(0,80).forEach(e=>{const dt=parseIso(e.date);
     const perf=[e.avgW?e.avgW+" W":"",e.np?"NP "+e.np+" W":"",e.pace?e.pace+"/km":"",e.hr?"Ø "+e.hr+" bpm":""].filter(Boolean).join(" · ");
-    h+=`<div class="card logitem" data-act="openlog" data-id="${esc(e.id)}" style="cursor:pointer"><div class="row between"><div class="t">${esc(e.title||SPORTS[e.sport]||"Einheit")}</div>
+    h+=`<div class="card logitem" data-act="openlog" data-id="${esc(e.id)}" style="cursor:pointer"><div class="row between"><div class="t">${esc(e.title||SPORTS[e.sport]||"Einheit")}${fbBadge(e.id)}</div>
       <span class="tag num">${WD[(dt.getDay()+6)%7]} ${fmtDate(dt)}</span></div>
       <div class="d num">${[e.dur?fmtDur(e.dur):"",e.kcal?fmtK(e.kcal)+" kcal":"",perf,e.rpe?"Gefühl "+e.rpe+"/10":"",e.hrv?"HRV "+e.hrv:""].filter(Boolean).join(" · ")}</div>
       ${e.note?`<div class="d" style="margin-top:4px">${esc(e.note)}</div>`:""}</div>`});
@@ -881,7 +946,7 @@ function openSheet(html,onMount){const r=document.getElementById("sheetRoot");
   if(onMount)onMount(r.querySelector(".sheet"))}
 function closeSheet(){SHEET_GUARD=null;document.getElementById("sheetRoot").innerHTML=""}
 
-function sessionSheet(date,id){
+function sessionSheet(date,id,opt){
   const doc=dayDoc(date);const s=(doc.sessions||[]).find(x=>x.id===id);if(!s)return;
   const w=s.workoutId?S.workouts.get(s.workoutId):null;const st=w?wStats(w):null;const dt=parseIso(date);
   let h=`<div class="row between"><span class="tag" style="color:${sportColor(s.sport)}">${SPORTS[s.sport]||""}${s.key?" · KEY":""}</span><span class="tag">${WDL[(dt.getDay()+6)%7]} ${fmtDate(dt)}${s.time?" · "+esc(s.time):""}</span></div>
@@ -896,12 +961,16 @@ function sessionSheet(date,id){
     ${s.desc?`<div class="desc">${esc(s.desc)}</div>`:""}
     ${(()=>{const f=sessFuel(s);return `<div class="fuel"><b>Verpflegung</b><div>${esc(f.during)}</div>${f.before?`<div><span class="tag">Vorher:</span> ${esc(f.before)}</div>`:""}${f.after?`<div><span class="tag">Danach:</span> ${esc(f.after)}</div>`:""}</div>`})()}`;
   if(w){h+=profileSvg(w,true)+stepListHtml(w)}
+  const le=logFor(date,id);
   h+=`<div class="btns"><button class="btn${s.done?" ghost":""}" data-a="done">${s.done?"Als offen markieren":"Erledigt + Tagebuch"}</button>
     ${w&&w.sport==="bike"&&!s.done?`<button class="btn" data-a="ride">▶ In der App fahren</button>`:""}
     ${w&&(w.sport==="bike"||w.sport==="run")?`<button class="btn gold" data-a="export">${w.sport==="bike"?"Export Garmin/Zwift":"Export Garmin"}</button>`:""}
     ${s.sport!=="other"||w?`<button class="btn ghost" data-a="wk">${w?"Workout ändern":"Workout bauen"}</button>`:""}
     <button class="btn ghost" data-a="edit">Bearbeiten</button><button class="btn ghost" data-a="move">Verschieben</button></div>`;
+  if(le){const j=h.indexOf("</h2>")+5;
+    h=h.slice(0,j)+fbTabs(le.id,opt&&opt.tab)+`<div data-pane="main">`+h.slice(j)+`</div><div data-pane="fb" hidden></div>`}
   openSheet(h,el=>{
+    if(le)fbWire(el,le.id,{date:le.date||date,sport:le.sport||s.sport,title:le.title||s.title},opt&&opt.tab);
     el.querySelector('[data-a="done"]').onclick=()=>{toggleDone(date,id,true)};
     const ex=el.querySelector('[data-a="export"]');if(ex)ex.onclick=()=>exportWorkout(w);
     const rd=el.querySelector('[data-a="ride"]');if(rd)rd.onclick=()=>startRide(w,date,id);
@@ -969,9 +1038,9 @@ function moveSheet(date,s){
       const b=clone(dayDoc(to));b.sessions.push(clone(s));
       await saveDay(date,a);await saveDay(to,b);closeSheet();toast("Verschoben")}})}
 
-function logSheet(e,isFromPlan){
-  e=clone(e);const exists=S.log.some(x=>x.id===e.id);
-  openSheet(`<h2>${isFromPlan?"Erledigt – wie lief's?":(exists?"Eintrag":"Neuer Eintrag")}</h2><form id="lf">
+function logSheet(e,isFromPlan,tab){
+  e=clone(e);const exists=S.log.some(x=>x.id===e.id);const tabs=exists&&!isFromPlan;
+  openSheet(`<h2>${isFromPlan?"Erledigt – wie lief's?":(exists?esc(e.title||"Eintrag"):"Neuer Eintrag")}</h2>${tabs?fbTabs(e.id,tab,"Eintrag")+`<div data-pane="main">`:""}<form id="lf">
     <div class="grid2"><div><label>Datum</label><input name="date" type="date" value="${esc(e.date||iso(new Date()))}"></div>
     <div><label>Sportart</label><select name="sport">${Object.entries(SPORTS).map(([k,v])=>`<option value="${k}" ${k===e.sport?"selected":""}>${v}</option>`).join("")}</select></div></div>
     <label>Titel</label><input name="title" value="${esc(e.title)}">
@@ -985,7 +1054,8 @@ function logSheet(e,isFromPlan){
     <div><label>HRV (ms)</label><input name="hrv" type="number" inputmode="numeric" value="${esc(e.hrv)}"></div>
     <div><label>Schlaf (h)</label><input name="sleep" type="number" step="0.1" inputmode="decimal" value="${esc(e.sleep)}"></div></div>
     <label>Notiz</label><textarea name="note" placeholder="z. B. Wind, schwere Beine, Ernährung …">${esc(e.note)}</textarea>
-    <div class="btns"><button class="btn" type="submit">Speichern</button>${exists?'<button class="btn danger" type="button" data-a="del">Löschen</button>':""}</div></form>`,el=>{
+    <div class="btns"><button class="btn" type="submit">Speichern</button>${exists?'<button class="btn danger" type="button" data-a="del">Löschen</button>':""}</div></form>${tabs?`</div><div data-pane="fb" hidden></div>`:""}`,el=>{
+    if(tabs)fbWire(el,e.id,{date:e.date,sport:e.sport,title:e.title},tab==="fb"?"fb":"main");
     const f=el.querySelector("#lf");
     f.onsubmit=ev=>{ev.preventDefault();const fd=new FormData(f);const n={...e};
       ["date","sport","title","pace","note"].forEach(k=>n[k]=(fd.get(k)||"").trim());
@@ -1293,6 +1363,9 @@ document.getElementById("main").addEventListener("click",e=>{
   else if(a==="openwk"){const w=anyWk(t.dataset.id);if(w)builderSheet(S.workouts.get(w.id)||clone(w))}
   else if(a==="newlog")logSheet({id:"",date:iso(new Date()),sport:"run"},false);
   else if(a==="openlog")logSheet(S.log.find(x=>x.id===t.dataset.id),false);
+  else if(a==="openfb"){const id=t.dataset.id;const e=S.log.find(x=>x.id===id);const d=S.sfb.get(id)||{};
+    if(e)logSheet(e,false,"fb");
+    else openSheet(`<h2>${esc(d.title||"Einheit")}</h2><div data-pane="fb"></div>`,el=>{fbMount(el,id,{date:d.date,sport:d.sport,title:d.title});fbMarkSeen(id)})}
   else if(a==="range"){S.logRange=+t.dataset.n;render()}
   else if(a==="ltab"){S.logTab=t.dataset.t;render()}
   else if(a==="libf"){S.lib[t.dataset.k]=t.dataset.v;render()}
