@@ -26,7 +26,9 @@ button{background:#c9a227;color:#00432A;font-weight:700}
 (function(){
   const SB_URL="https://ugfeawsptsrtthjevkha.supabase.co";
   const SB_KEY="sb_publishable_VLHosoZ6CBAq7hq_WnjLTg_8CDWBrqk"; // öffentlicher Schlüssel, darf im Code stehen (RLS schützt die Daten)
-  const P="tri:", QK="trisys:queue", SK="trisys:since", AK="trisys:app";
+  // Eigener Speicher: tri:… / Coach-Ansicht eines Kunden: tri@<id>:… (eigener Cache je Kunde)
+  let P="tri:", QK="trisys:queue", SK="trisys:since";
+  const AK="trisys:app", ACT="trisys:actas";
   const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
   let uid=null;
 
@@ -64,12 +66,12 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     const since=localStorage.getItem(SK);
     let all=[],from=0;
     for(;;){ // in Seiten zu 1000 holen
-      let q=sb.from("docs").select("path,data,deleted,updated_at").order("updated_at").range(from,from+999);
+      let q=sb.from("docs").select("path,data,deleted,updated_at").eq("user_id",uid).order("updated_at").range(from,from+999);
       if(since)q=q.gte("updated_at",since);
       const{data,error}=await q;if(error)throw error;
       all=all.concat(data);if(data.length<1000)break;from+=1000;
     }
-    if(!since){ // erster Abgleich auf diesem Gerät: lokale Daten hochladen, die der Server nicht kennt (Migration)
+    if(!since&&!acting){ // erster Abgleich auf diesem Gerät: lokale Daten hochladen, die der Server nicht kennt (Migration)
       const remote=new Set(all.map(r=>r.path));const q=queue();
       keys().forEach(k=>{if(!remote.has(k))q[k]=read(k)});saveQueue(q);
     }
@@ -105,7 +107,20 @@ button{background:#c9a227;color:#00432A;font-weight:700}
   window.claude={use:async n=>n==="db"?db:n==="downloads"?dl:null};
   window.triBackup=()=>{const docs={};keys().forEach(k=>docs[k]=read(k));
     dl.save({filename:"tri-backup-"+new Date().toISOString().slice(0,10)+".json",data:new TextEncoder().encode(JSON.stringify({format:"tri-app-backup",version:1,exported:new Date().toISOString(),docs}))})};
-  window.triLogout=async()=>{await sb.auth.signOut();location.reload()};
+  window.triLogout=async()=>{await flush().catch(()=>{});await sb.auth.signOut();wipeLocal();location.reload()};
+  /* intervals.icu / Garmin: eigener Schlüssel je Nutzer (nur schreibbar, nie lesbar) */
+  window.triCoach={
+    info:async()=>{const{data,error}=await sb.rpc("coach_info");if(error)throw error;return data},
+    clients:async()=>{const{data,error}=await sb.rpc("my_clients");if(error)throw error;return data||[]},
+    newCode:async()=>{const{data,error}=await sb.rpc("new_invite_code");if(error)throw error;return data},
+    view:id=>{if(id)sessionStorage.setItem(ACT,id);else sessionStorage.removeItem(ACT);location.reload()},
+    acting:()=>acting
+  };
+  window.triIntervals={
+    status:async()=>{const{data,error}=await sb.rpc("intervals_status");if(error)throw error;return data},
+    save:async key=>{const{data,error}=await sb.rpc("set_intervals_key",{key:key||""});if(error)throw error;return data},
+    syncNow:async()=>{try{await fetch(SB_URL+"/functions/v1/intervals-sync?user="+encodeURIComponent(uid),{method:"POST",headers:{apikey:SB_KEY}})}catch(e){}}
+  };
 
   /* ---------- App-Version holen ---------- */
   const cachedApp=()=>{try{return JSON.parse(localStorage.getItem(AK))}catch(e){return null}};
@@ -123,12 +138,37 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     localStorage.setItem(AK,JSON.stringify(full));return full;
   }
   function run(app){document.open();document.write(app.html);document.close();
+    if(acting){delete window.triIntervals;delete window.triCoach.info; // Coach-Ansicht: Kopfleiste mit Name + zurück
+      const b=document.createElement("div");
+      b.style.cssText="position:sticky;top:0;z-index:30;background:#c9a227;color:#00432A;font:600 14px Inter,system-ui,sans-serif;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.2)";
+      b.innerHTML='<span>Ansicht: <b></b></span><button style="width:auto;margin:0;padding:6px 12px;border:0;border-radius:8px;background:#00432A;color:#fff;font:inherit">Zurück zu mir</button>';
+      b.querySelector("b").textContent=acting.name;b.querySelector("button").onclick=()=>window.triCoach.view(null);
+      const add=()=>document.body.prepend(b);
+      document.body?add():document.addEventListener("DOMContentLoaded",add)}
     // document.open() entfernt Listener am document: Abgleich beim Zurückkehren neu anmelden
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull().catch(()=>{})})}
   const timeout=(ms,p)=>Promise.race([p,new Promise(r=>setTimeout(r,ms))]);
 
+  /* Gerät gehört immer nur einem Konto: wechselt das Konto, wird der lokale Stand des vorigen gelöscht
+     (sonst würde dessen Plan beim ersten Abgleich ins neue Konto hochgeladen). */
+  const OK="trisys:owner";
+  function wipeLocal(){Object.keys(localStorage).filter(k=>/^tri[:@]|^trisys:(queue|since|owner)/.test(k)).forEach(k=>localStorage.removeItem(k));sessionStorage.removeItem(ACT)}
+  function claimDevice(id){
+    const owner=localStorage.getItem(OK);
+    if(owner&&owner!==id)wipeLocal();
+    localStorage.setItem(OK,id);
+  }
+  let acting=null; // Coach sieht gerade einen Kunden an: {id,name}
   async function start(){
     uid=session.user.id;
+    claimDevice(uid);
+    const act=sessionStorage.getItem(ACT);
+    if(act){
+      try{const{data}=await sb.rpc("my_clients");const c=(data||[]).find(x=>x.id===act);
+        if(c){acting={id:c.id,name:c.name};uid=c.id;P="tri@"+c.id+":";QK="trisys:queue@"+c.id;SK="trisys:since@"+c.id}
+        else sessionStorage.removeItem(ACT)}
+      catch(e){sessionStorage.removeItem(ACT)} // offline: eigene Ansicht
+    }
     await timeout(4000,pull().catch(()=>{}));     // offline: mit lokalem Stand weiter
     live();
     let app=cachedApp();
@@ -137,26 +177,47 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     run(app);
   }
 
-  /* ---------- Anmeldung mit E-Mail + Passwort (Konten legt nur der Admin im Supabase-Dashboard an) ---------- */
+  /* ---------- Anmeldung mit E-Mail + Passwort, Registrieren nur mit Einladungscode ---------- */
   let session=null;
   const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
-  function showLogin(msg){
-    document.body.innerHTML='<div class="box"><h2>ML Tri Training</h2>'+
-      '<form id="f1"><input id="em" type="email" placeholder="E-Mail" autocomplete="username" required>'+
-      '<input id="pw" type="password" placeholder="Passwort" autocomplete="current-password" required><button>Anmelden</button></form>'+
-      '<div class="msg" id="msg"></div>'+
+  const box=inner=>{document.body.innerHTML='<div class="box"><h2>ML Tri Training</h2>'+inner+'<div class="msg" id="msg"></div>'+
       (standalone?'':'<p class="hint"><a href="install.html">Als App auf dem Startbildschirm installieren</a></p>')+'</div>';
-    const m=t=>document.getElementById("msg").textContent=t||"";m(msg);
-    document.getElementById("f1").onsubmit=async e=>{e.preventDefault();m("prüfe …");
-      const{data,error}=await sb.auth.signInWithPassword({email:em.value.trim(),password:pw.value});
-      if(error){m(navigator.onLine?"E-Mail oder Passwort falsch.":"Keine Internetverbindung.");return}
-      session=data.session;m("lade …");start()};
+    return t=>document.getElementById("msg").textContent=t||""};
+  async function login(email,password,m){
+    const{data,error}=await sb.auth.signInWithPassword({email,password});
+    if(error){m(navigator.onLine?"E-Mail oder Passwort falsch.":"Keine Internetverbindung.");return}
+    session=data.session;m("lade …");start()}
+  function showLogin(msg){
+    const m=box('<form id="f1"><input id="em" type="email" placeholder="E-Mail" autocomplete="username" required>'+
+      '<input id="pw" type="password" placeholder="Passwort" autocomplete="current-password" required><button>Anmelden</button></form>'+
+      '<p class="hint">Neu hier? <a href="#" id="toReg">Mit Einladungscode registrieren</a></p>');
+    m(msg);
+    document.getElementById("toReg").onclick=e=>{e.preventDefault();showRegister()};
+    document.getElementById("f1").onsubmit=e=>{e.preventDefault();m("prüfe …");login(em.value.trim(),pw.value,m)};
   }
-
+  function showRegister(){
+    const code=new URLSearchParams(location.search).get("code")||"";
+    const m=box('<form id="f2"><input id="rn" placeholder="Vorname Nachname" autocomplete="name" required>'+
+      '<input id="re" type="email" placeholder="E-Mail" autocomplete="username" required>'+
+      '<input id="rp" type="password" placeholder="Passwort (mind. 8 Zeichen)" autocomplete="new-password" minlength="8" required>'+
+      '<input id="rc" placeholder="Einladungscode" autocapitalize="characters" autocomplete="off" required><button>Konto anlegen</button></form>'+
+      '<p class="hint"><a href="#" id="toLogin">Ich habe schon ein Konto</a></p>');
+    document.getElementById("rc").value=code;
+    document.getElementById("toLogin").onclick=e=>{e.preventDefault();showLogin()};
+    document.getElementById("f2").onsubmit=async e=>{e.preventDefault();m("lege Konto an …");
+      const email=re.value.trim(),password=rp.value;
+      try{
+        const r=await fetch(SB_URL+"/functions/v1/register",{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY},
+          body:JSON.stringify({name:rn.value.trim(),email,password,code:rc.value})});
+        const j=await r.json().catch(()=>({}));
+        if(!j.ok){m(j.error||"Konto konnte nicht angelegt werden.");return}
+      }catch(err){m("Keine Internetverbindung.");return}
+      history.replaceState(null,"",location.pathname);m("Konto angelegt, melde an …");login(email,password,m)};
+  }
   if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
   document.addEventListener("DOMContentLoaded",async()=>{
     const{data}=await sb.auth.getSession();session=data.session;
-    if(session)start();else showLogin();
+    if(session)start();else if(new URLSearchParams(location.search).has("code"))showRegister();else showLogin();
   });
 })();
 </script>
