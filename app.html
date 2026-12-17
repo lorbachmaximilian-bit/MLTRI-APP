@@ -290,7 +290,7 @@ table.ex td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:t
 "use strict";
 // ---------- State ----------
 const DEFAULT_SETTINGS={goal:"",ftp:270,weight:70,runThr:15.0,runEasy:12.0,css:"",ftpHistory:[]};
-const S={settings:{...DEFAULT_SETTINGS},workouts:new Map(),plan:new Map(),log:[],
+const S={settings:{...DEFAULT_SETTINGS},workouts:new Map(),plan:new Map(),log:[],health:new Map(),
   view:"plan",weekStart:mondayOf(new Date()),db:null,dl:null,ready:false,logRange:28,logTab:"list",statsWeek:mondayOf(new Date()),feedback:[]};
 const SPORTS={bike:"Rad",run:"Laufen",swim:"Schwimmen",strength:"Kraft",other:"Sonstiges"};
 const TYPES={warmup:"Aufwärmen",active:"Belastung",rest:"Erholung",cooldown:"Cool-down"};
@@ -519,6 +519,7 @@ async function connect(){
   db.collection("log").orderBy("date","desc").limit(500).onSnapshot(once(q=>{S.log=q.docs.map(d=>({...d.data(),id:d.id}));render()}),err);
   if(window.triLibrary){S.libW=new Map(window.triLibrary.cached().map(w=>[w.id,w]));
     window.triLibrary.load().then(l=>{S.libW=new Map(l.map(w=>[w.id,w]));render()}).catch(()=>{})}
+  db.collection("health").onSnapshot(q=>{S.health=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("feedback").onSnapshot(q=>{S.feedback=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.id.localeCompare(a.id));render()},()=>{});
 }
 
@@ -694,6 +695,45 @@ function renderFeedback(){
       ${f.summary?`<p>${esc(f.summary)}</p>`:""}
       ${L("Fortschritte",f.progress)}${L("Baustellen",f.issues)}${L("Fokus nächste Woche",f.focus)}</div>`});
   return h+"</div>"}
+// ---------- Gesundheit (Garmin über intervals.icu, Dokumente health/<datum>) ----------
+const HM=[ // Feld, Name, Anzeige, höher ist besser?
+  ["restingHR","Ruhepuls",v=>Math.round(v)+" bpm",false],
+  ["hrv","HRV",v=>Math.round(v)+" ms",true],
+  ["sleepSecs","Schlaf",v=>{const m=Math.round(v/60);return Math.floor(m/60)+":"+pad(m%60)+" h"},true],
+  ["sleepScore","Schlafwert",v=>Math.round(v)+"",true],
+  ["avgSleepingHR","Puls im Schlaf",v=>Math.round(v)+" bpm",false],
+  ["steps","Schritte",v=>fmtK(v),true],
+  ["weight","Gewicht",v=>(+v).toFixed(1).replace(".",",")+" kg",null],
+  ["bodyFat","Körperfett",v=>(+v).toFixed(1).replace(".",",")+" %",null],
+  ["spO2","SpO₂",v=>Math.round(v)+" %",true],
+  ["respiration","Atmung",v=>(+v).toFixed(1).replace(".",",")+" /min",null],
+  ["stress","Stress",v=>Math.round(v)+"",false],
+  ["readiness","Bereitschaft",v=>Math.round(v)+"",true],
+  ["vo2max","VO2max",v=>(+v).toFixed(1).replace(".",","),true],
+  ["kcalConsumed","kcal gegessen",v=>fmtK(v),null],
+  ["ctl","Fitness (CTL)",v=>Math.round(v)+"",true],
+  ["atl","Ermüdung (ATL)",v=>Math.round(v)+"",null]];
+function healthCard(days,start){
+  if(!S.health||!S.health.size)return`<div class="card"><b style="font-size:.88rem">Gesundheit</b><div class="d" style="margin-top:6px">Noch keine Daten von Garmin. Sie kommen über intervals.icu, sobald die Uhr synchronisiert.</div></div>`;
+  const ks=[];for(let i=0;i<days;i++)ks.push(iso(addDays(start,i)));
+  const rows=HM.map(([f,name,fmt,up])=>{
+    const vals=ks.map(k=>{const h=S.health.get(k);const v=h&&h[f];return typeof v==="number"&&v>0?v:null});
+    const got=vals.filter(v=>v!=null);if(!got.length)return"";
+    let li=-1;for(let i=vals.length-1;i>=0;i--)if(vals[i]!=null){li=i;break}
+    const avg=got.reduce((a,b)=>a+b,0)/got.length;const last=vals[li];
+    let mn=Math.min(...got),mx=Math.max(...got);if(mx===mn){mn-=1;mx+=1}
+    const W=120,H=28;const pts=vals.map((v,i)=>v==null?null:[(i/(days-1||1))*(W-4)+2,H-3-(v-mn)/(mx-mn)*(H-6)]).filter(Boolean);
+    const diff=last-avg,rel=avg?Math.abs(diff)/avg:0;
+    const col=up==null||rel<.03?"":(diff>0)===up?"var(--good,#2e9d5b)":"var(--bad,#d0533c)";
+    return`<div class="hrow" style="display:flex;align-items:center;gap:10px;padding:5px 0;border-top:1px solid rgba(127,127,127,.15)">
+      <span style="flex:1;font-size:.85rem">${name}</span>
+      <svg viewBox="0 0 ${W} ${H}" style="width:90px;height:24px" preserveAspectRatio="none"><polyline points="${pts.map(p=>p.map(x=>x.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="var(--bike)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
+      <b class="num" style="min-width:74px;text-align:right${col?";color:"+col:""}">${esc(fmt(last))}</b>
+      <span class="tag num" style="min-width:70px;text-align:right">Ø ${esc(fmt(avg))}</span></div>`}).filter(Boolean);
+  const lastDay=[...S.health.keys()].sort().pop();
+  return`<div class="card"><div class="row between"><b style="font-size:.88rem">Gesundheit</b><span class="tag">von Garmin · zuletzt ${fmtDate(parseIso(lastDay))}</span></div>
+    ${rows.length?rows.join(""):`<div class="d" style="margin-top:6px">In diesem Zeitraum keine Werte.</div>`}
+    <div class="d" style="margin-top:6px;opacity:.7">Fett = letzter Wert, daneben der Schnitt im Zeitraum. Grün/rot: besser/schlechter als der Schnitt.</div></div>`}
 function renderLogList(){
   const days=S.logRange,end=new Date(),start=addDays(end,-(days-1));const byDay={};
   S.log.forEach(e=>{byDay[e.date]=(byDay[e.date]||0)+(+e.kcal||0)});
@@ -711,6 +751,7 @@ function renderLogList(){
     <div class="legend"><span><i style="background:var(--bike)"></i>Tag</span><span><i style="background:var(--gold)"></i>≥ 3.000 kcal</span><span>– – 2.000 kcal</span></div>
     <div class="kv"><div><b class="num">${fmtK(tot)}</b><span>kcal gesamt</span></div><div><b class="num">${fmtK(tot/days)}</b><span>kcal Ø/Tag</span></div>
     <div><b class="num">${fmtDur(mins)}</b><span>Training</span></div><div><b class="num">${wk.length}</b><span>Einheiten</span></div></div></div>
+    ${healthCard(days,start)}
     <h3 class="sectiontitle">Einträge</h3>`;
   if(!S.log.length)h+=`<div class="empty">Noch keine Einträge. Hake im Kalender eine Einheit ab oder leg hier einen Eintrag an.</div>`;
   h+=`<div class="list">`;
