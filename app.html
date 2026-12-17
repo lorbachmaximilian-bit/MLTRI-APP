@@ -860,7 +860,7 @@ function renderProfile(){
     chart=`<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:120px"><polyline points="${pts.map(p=>p.join(",")).join(" ")}" fill="none" stroke="var(--bike)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
       ${pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="var(--gold)"><title>${hist[i].date}: ${hist[i].ftp} W</title></circle>`).join("")}</svg>`}
   const z=[["Z1 Regeneration",0,55],["Z2 Grundlage",56,75],["Z3 Tempo",76,87],["Sweet Spot",88,94],["Z4 Schwelle",95,105],["Z5 VO2max",106,120]];
-  return `<h2 style="font-size:1.05rem;margin-bottom:10px">Profil &amp; Zonen</h2>
+  return `${renderStart()}<h2 style="font-size:1.05rem;margin-bottom:10px">Profil &amp; Zonen</h2>
   <form class="card" id="pform">
     <label>Mein Ziel (steht oben unter dem Namen)</label><input name="goal" maxlength="80" placeholder="z. B. 70.3 unter 4 h · 20.06.2027" value="${esc(s.goal||"")}">
     <div class="grid2"><div><label>FTP (W)</label><input name="ftp" type="number" inputmode="numeric" value="${esc(s.ftp)}"></div>
@@ -1341,6 +1341,7 @@ function renderAccount(){
       <p class="tag" style="margin:10px 0 0">Wer sich mit deinem Code registriert, erscheint hier. Ein neuer Code macht den alten ungültig, bestehende Kunden bleiben.</p>
       <div class="list" style="margin-top:10px">${(co.clients||[]).length?co.clients.map(c=>`<div class="row between"><span><b>${esc(c.name)}</b><br><span class="tag">${esc(c.email)}</span></span><button class="btn sm" type="button" data-client="${esc(c.id)}">Ansehen</button></div>`).join(""):`<div class="tag">Noch keine Kunden.</div>`}</div>
       ${link?`<input type="hidden" id="invlink" value="${esc(link)}">`:""}</div>`}
+  h+=renderCoachSlots();
   if(co&&co.coach&&co.signups){
     const ST={neu:"Neu",gespraech:"Erstgespräch",aktiv:"Kunde",abgesagt:"Abgesagt"};
     const PK={online:"Online-Coaching",fueling:"Fueling pur",race:"Renntag-Paket"};
@@ -1400,6 +1401,176 @@ function bindProfile(){const f=document.getElementById("pform");if(!f)return;
     n.ftpHistory=n.ftpHistory||[];if(ftp!==n.ftp||!n.ftpHistory.length){const today=iso(new Date());n.ftpHistory=n.ftpHistory.filter(x=>x.date!==today);n.ftpHistory.push({date:today,ftp})}
     n.ftp=ftp;saveSettings(n);toast("Profil gespeichert")}}
 
+// ---------- Coaching-Start (Athlet): Checkliste, Fragebogen, Termine ----------
+const KIND={erstgespraech:"Erstgespräch (15 min, kostenlos)",call:"Coaching-Call",training:"Personal Training vor Ort"};
+const KSHORT={erstgespraech:"Erstgespräch",call:"Call",training:"Personal Training"};
+const isStandalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const actingAs=()=>window.triCoach&&window.triCoach.acting&&window.triCoach.acting();
+const fmtSlot=t=>{const d=new Date(t);return d.toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})+" · "+d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})};
+const FQ=[ // Fragebogen: [Feld, Frage, Art, Optionen/Platzhalter]
+  ["h","Über dich"],
+  ["birth","Geburtsjahr","num","z. B. 1990"],["height","Größe (cm)","num",""],["weight","Gewicht (kg)","num",""],
+  ["job","Beruf und Arbeitszeiten","text","z. B. Büro, 40 h, flexibel"],
+  ["h","Sport bisher"],
+  ["years","Seit wann machst du Ausdauersport?","text","z. B. seit 2019 Laufen, seit 2023 Triathlon"],
+  ["races","Bisherige Wettkämpfe und Zeiten","area","z. B. Olympische Distanz 2:35 h, Halbmarathon 1:38 h"],
+  ["volume","Trainingsumfang der letzten 3 Monate pro Woche","text","z. B. 6–8 h, 2× Rad, 3× Laufen, 1× Schwimmen"],
+  ["swim","Schwimmen: Technik und 100-m-Zeit","text","z. B. Kraul ok, 100 m in 1:55"],
+  ["h","Ziele"],
+  ["goalMain","Dein Hauptziel","text","z. B. 70.3 Duisburg unter 5 h"],["goalDate","Datum des Hauptwettkampfs","date",""],
+  ["goalOther","Weitere Wettkämpfe oder Ziele","area",""],
+  ["h","Alltag und Training"],
+  ["days","An welchen Tagen kannst du trainieren?","days",""],
+  ["hours","Wie viele Stunden pro Woche realistisch?","sel",["bis 5 h","5–8 h","8–12 h","12–15 h","über 15 h"]],
+  ["longDay","Wann sind lange Einheiten möglich?","text","z. B. Samstag Rad, Sonntag Lauf"],
+  ["pool","Schwimmbad / Freiwasser: wann und wo?","text","z. B. Di + Do 6:30 Hallenbad"],
+  ["equip","Ausrüstung","multi",["GPS-Uhr mit Puls","Brustgurt","Wattmesser Rad","Smarter Rollentrainer","Laufband","Neoprenanzug","Zeitfahrrad / Triathlonrad"]],
+  ["watch","Welche Uhr / welcher Radcomputer?","text","z. B. Garmin Forerunner 265, Wahoo Elemnt"],
+  ["values","Bekannte Werte (FTP, Laufschwelle, Maximalpuls …)","area","z. B. FTP 240 W, 10 km in 45 min, HFmax 188"],
+  ["h","Gesundheit"],
+  ["injuries","Verletzungen oder Beschwerden (aktuell und früher)","area",""],
+  ["health","Erkrankungen, Medikamente, Allergien, die fürs Training wichtig sind","area",""],
+  ["sleep","Schlaf und Stress im Alltag","sel",["gut","mittel","oft knapp / viel Stress"]],
+  ["h","Ernährung"],
+  ["food","Ernährungsweise und Unverträglichkeiten","text","z. B. vegetarisch, laktoseintolerant"],
+  ["fueling","Wie verpflegst du dich bisher bei langen Einheiten?","area",""],
+  ["h","Zum Schluss"],
+  ["why","Was erwartest du vom Coaching?","area",""],
+  ["contact","Wie erreiche ich dich am besten?","sel",["WhatsApp","Anruf","E-Mail","In der App"]],
+  ["other","Sonst noch etwas?","area",""]];
+const DAYS=["Mo","Di","Mi","Do","Fr","Sa","So"];
+async function loadClientStart(){
+  if(!S.db)return;
+  try{const[q,st]=await Promise.all([S.db.doc("coaching/fragebogen").get(),S.db.doc("coaching/start").get()]);
+    S.cq=q.exists?q.data():null;S.cstart=st.exists?st.data():{}}catch(e){S.cq=S.cq||null;S.cstart=S.cstart||{}}
+  if(window.triClient){try{S.ccoach=await window.triClient.coach()}catch(e){S.ccoach=null}
+    if(S.ccoach)try{S.cslots=await window.triClient.slots()}catch(e){S.cslots=[]}}
+  if(S.view==="profile")render()}
+function startSteps(){
+  const st=S.cstart||{},mine=(S.cslots||[]).filter(x=>x.mine&&x.status!=="abgesagt");
+  return[
+    {k:"install",t:"App auf dem Startbildschirm",d:"Damit du sie wie eine normale App öffnest.",done:isStandalone()||st.install,link:"install.html",lt:"Anleitung"},
+    {k:"form",t:"Fragebogen ausfüllen",d:"Damit ich deinen Plan auf dich zuschneiden kann.",done:!!(S.cq&&S.cq.sent),act:"cqopen",lt:S.cq&&S.cq.sent?"Ansehen":"Ausfüllen"},
+    {k:"icu",t:"intervals.icu verbinden",d:"Kostenloses Konto auf intervals.icu anlegen, dann unten unter „Garmin-Uhr“ deinen API-Schlüssel eintragen. So kommen deine Einheiten auf die Uhr und deine Aktivitäten zu mir.",done:!!(S.icu&&(S.icu.connected))||st.icu,act:"cqicu",lt:"So geht's"},
+    {k:"watch",t:"Uhr mit intervals.icu koppeln",d:"In intervals.icu unter Settings deine Uhr (Garmin, Wahoo, Coros, Suunto, Polar) verbinden und bei Garmin „Upload planned workouts“ einschalten.",done:st.watch,manual:true},
+    {k:"values",t:"Leistungswerte eintragen",d:"Unten im Profil FTP, Gewicht, Laufschwelle und Schwimm-Tempo (CSS) eintragen, soweit bekannt. Was fehlt, testen wir gemeinsam.",done:st.values,manual:true},
+    {k:"call",t:"Erstgespräch buchen",d:"15 Minuten, kostenlos. Danach starten wir.",done:mine.length>0,act:"cqbook",lt:"Termin wählen"}]}
+function renderStart(){
+  const acting=actingAs();
+  if(acting){ // Coach sieht einen Athleten an: Fragebogen anzeigen
+    if(S.cq===undefined){S.cq=null;loadClientStart()}
+    return`<h3 class="sectiontitle" style="margin-top:0">Fragebogen</h3><div class="card">${S.cq&&S.cq.sent?`<div class="tag">Ausgefüllt am ${esc(new Date(S.cq.sent).toLocaleDateString("de-DE"))}</div><div class="btns"><button class="btn" type="button" data-cq="open">Antworten ansehen</button></div>`:`<div class="tag">Noch nicht ausgefüllt.</div>`}</div>`}
+  if(!window.triClient)return"";
+  if(S.ccoach===undefined){S.ccoach=null;loadClientStart();return""}
+  if(!S.ccoach)return"";
+  const steps=startSteps(),done=steps.filter(s=>s.done).length,all=done===steps.length;
+  const mine=(S.cslots||[]).filter(x=>x.mine&&x.status!=="abgesagt"&&new Date(x.starts_at)>Date.now()-36e5);
+  let h="";
+  if(!all||!(S.cstart||{}).hide){
+    h+=`<h3 class="sectiontitle" style="margin-top:0">Dein Coaching-Start <span class="tag">${done} von ${steps.length}</span></h3><div class="card"><div class="list">
+    ${steps.map(s=>`<div class="row" style="align-items:flex-start;gap:10px;padding:6px 0">
+      <button type="button" class="cqchk" ${s.manual?`data-cq="tick" data-k="${s.k}"`:"disabled"} aria-label="erledigt" style="flex:none;width:26px;height:26px;border-radius:50%;border:2px solid ${s.done?"var(--green)":"var(--line)"};background:${s.done?"var(--green)":"none"};color:#fff;font-weight:700;padding:0">${s.done?"✓":""}</button>
+      <div style="flex:1"><b style="${s.done?"opacity:.6":""}">${s.t}</b><div class="tag">${s.d}</div></div>
+      ${s.link?`<a class="btn sm ghost" href="${s.link}">${s.lt}</a>`:s.act?`<button class="btn sm${s.done?" ghost":""}" type="button" data-cq="${s.act}">${s.lt}</button>`:""}</div>`).join("")}</div>
+    ${all?`<p class="tag" style="margin:10px 0 0">Alles erledigt, wir können loslegen. <a href="#" data-cq="hide">Ausblenden</a></p>`:""}</div>`}
+  h+=`<h3 class="sectiontitle">Termine mit ${esc(S.ccoach.name||"deinem Coach")}</h3><div class="card">
+    ${mine.length?`<div class="list">${mine.map(x=>`<div class="row between"><span><b>${esc(KSHORT[x.kind]||x.kind)}</b> · ${esc(fmtSlot(x.starts_at))}<br><span class="tag">${x.status==="anfrage"?"Anfrage, wartet auf Bestätigung":"bestätigt"}${x.place?" · "+esc(x.place):""}</span></span><button class="btn sm ghost" type="button" data-cq="cancel" data-id="${x.id}">Absagen</button></div>`).join("")}</div>`:`<div class="tag">Noch kein Termin gebucht.</div>`}
+    <div class="btns"><button class="btn" type="button" data-cq="cqbook">Call oder Training buchen</button></div></div>`;
+  return h}
+function bindStart(){
+  document.querySelectorAll("[data-cq]").forEach(b=>b.onclick=async e=>{e.preventDefault();const a=b.dataset.cq;
+    if(a==="cqopen"||a==="open")questionnaireSheet(!!actingAs());
+    else if(a==="cqbook")bookingSheet();
+    else if(a==="cqicu")openSheet(`<h2>intervals.icu verbinden</h2><ol style="padding-left:20px;line-height:1.6">
+      <li>Auf <a href="https://intervals.icu" target="_blank" rel="noopener">intervals.icu</a> ein kostenloses Konto anlegen.</li>
+      <li>Dort unter <b>Settings</b> deine Uhr bzw. Plattform verbinden (Garmin Connect, Wahoo, Coros, Suunto, Polar oder Strava). Bei Garmin <b>„Upload planned workouts“</b> einschalten.</li>
+      <li>Unter Settings ganz unten bei <b>Developer Settings</b> den <b>API Key</b> kopieren.</li>
+      <li>Hier in der App im Profil unter <b>„Garmin-Uhr (über intervals.icu)“</b> einfügen und speichern.</li></ol>
+      <p class="tag">Danach landen deine geplanten Einheiten automatisch auf der Uhr, und ich sehe deine absolvierten Einheiten mit allen Daten.</p>
+      <div class="btns"><button class="btn" type="button" id="icugo">Zum Eintragen</button></div>`,el=>el.querySelector("#icugo").onclick=()=>{closeSheet();const f=document.getElementById("icuform");if(f)f.scrollIntoView({behavior:"smooth"})});
+    else if(a==="tick"){const st={...(S.cstart||{})};st[b.dataset.k]=!st[b.dataset.k];S.cstart=st;render();try{await S.db.doc("coaching/start").set(st)}catch(_){}}
+    else if(a==="hide"){S.cstart={...(S.cstart||{}),hide:true};render();try{await S.db.doc("coaching/start").set(S.cstart)}catch(_){}}
+    else if(a==="cancel"){if(!confirm("Termin absagen?"))return;try{await window.triClient.cancel(+b.dataset.id);toast("Abgesagt");loadClientStart()}catch(_){toast("Ging nicht, bitte nochmal")}}});
+  const o=sessionStorage.getItem("trisys:open");
+  if(o&&S.ccoach){sessionStorage.removeItem("trisys:open");if(o==="fragebogen")questionnaireSheet(false);else if(o==="termin")bookingSheet()}}
+function questionnaireSheet(readonly){
+  const q=S.cq||{};const v=k=>q[k]??"";
+  const field=([k,label,type,opt])=>{
+    if(k==="h")return`<h3 class="sectiontitle">${label}</h3>`;
+    if(readonly){let val=v(k);if(Array.isArray(val))val=val.join(", ");return val?`<label>${label}</label><div>${esc(String(val)).replace(/\n/g,"<br>")}</div>`:""}
+    if(type==="area")return`<label>${label}</label><textarea name="${k}" placeholder="${esc(opt||"")}">${esc(v(k))}</textarea>`;
+    if(type==="sel")return`<label>${label}</label><select name="${k}"><option value="">–</option>${opt.map(o=>`<option${o===v(k)?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
+    if(type==="days"||type==="multi"){const list=type==="days"?DAYS:opt,cur=v(k)||[];
+      return`<label>${label}</label><div class="btns" style="margin-top:0">${list.map(o=>`<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500;border:1px solid var(--line);border-radius:10px;padding:6px 10px"><input type="checkbox" name="${k}" value="${esc(o)}" style="width:auto"${cur.includes(o)?" checked":""}>${esc(o)}</label>`).join("")}</div>`}
+    return`<label>${label}</label><input name="${k}" type="${type==="num"?"number":type==="date"?"date":"text"}" ${type==="num"?'inputmode="decimal"':""} placeholder="${esc(opt||"")}" value="${esc(v(k))}">`};
+  openSheet(`<h2>Fragebogen</h2>${readonly?"":`<p class="tag">Je mehr ich weiß, desto besser passt dein Plan. Alles ist freiwillig, du kannst die Antworten später ändern.</p>`}
+    <form id="cqf">${FQ.map(field).join("")}
+    ${readonly?"":`<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:16px"><input type="checkbox" name="consent" style="width:auto;margin-top:3px"${q.consent?" checked":""}> Ich bin einverstanden, dass meine Gesundheitsangaben gespeichert und nur für mein Coaching genutzt werden.</label>
+    <div class="btns"><button class="btn" type="submit">${q.sent?"Änderungen speichern":"Absenden"}</button><button class="btn ghost" type="button" id="cqdraft">Zwischenspeichern</button></div>`}</form>`,el=>{
+    if(readonly)return;const f=el.querySelector("#cqf");
+    const collect=()=>{const fd=new FormData(f),o={...q};FQ.forEach(([k,,t])=>{if(k==="h")return;o[k]=(t==="days"||t==="multi")?fd.getAll(k):String(fd.get(k)||"").trim()});o.consent=!!fd.get("consent");return o};
+    const save=async(o,msg)=>{S.cq=o;try{await S.db.doc("coaching/fragebogen").set(o);toast(msg)}catch(_){toast("Speichern fehlgeschlagen")}};
+    el.querySelector("#cqdraft").onclick=()=>save(collect(),"Zwischengespeichert");
+    f.onsubmit=async e=>{e.preventDefault();const o=collect();
+      if((o.injuries||o.health)&&!o.consent){toast("Bitte die Einwilligung zu Gesundheitsangaben ankreuzen");return}
+      o.sent=o.sent||new Date().toISOString();o.updated=new Date().toISOString();
+      if(o.goalMain&&!S.settings.goal){saveSettings({...S.settings,goal:o.goalMain})}
+      await save(o,"Danke! Fragebogen ist bei mir.");closeSheet();render()}})}
+async function bookingSheet(){
+  if(!window.triClient){toast("Buchen geht nur in deinem eigenen Konto");return}
+  let slots=[];try{slots=await window.triClient.slots()}catch(_){toast("Termine konnten nicht geladen werden");return}
+  S.cslots=slots;const free=slots.filter(x=>x.status==="frei"&&new Date(x.starts_at)>Date.now());
+  const kinds=["erstgespraech","call","training"].filter(k=>free.some(x=>x.kind===k));
+  const group=k=>free.filter(x=>x.kind===k).map(x=>`<label class="row between" style="margin:0;font-weight:500;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px"><span><input type="radio" name="slot" value="${x.id}" style="width:auto;margin-right:8px">${esc(fmtSlot(x.starts_at))}</span><span class="tag">${x.minutes} min${x.place?" · "+esc(x.place):""}</span></label>`).join("");
+  openSheet(`<h2>Termin buchen</h2>
+    ${kinds.length?kinds.map(k=>`<h3 class="sectiontitle">${KIND[k]}</h3>${group(k)}`).join(""):`<p class="tag">Gerade sind keine freien Termine eingestellt. Schick mir unten einfach deinen Wunschtermin.</p>`}
+    ${kinds.length?`<label>Worum geht's? (freiwillig)</label><textarea id="bnote" placeholder="z. B. Fragen zum Plan, Lauftechnik, Schwimmen …"></textarea>
+    <div class="btns"><button class="btn" type="button" id="bgo">Verbindlich buchen</button></div>`:""}
+    <details style="margin-top:16px"${kinds.length?"":" open"}><summary class="sectiontitle" style="cursor:pointer">Kein Termin passt? Wunschtermin anfragen</summary>
+      <label>Art</label><select id="rk">${Object.entries(KIND).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
+      <div class="grid2"><div><label>Tag</label><input id="rd" type="date" min="${iso(new Date())}"></div><div><label>Uhrzeit</label><input id="rt" type="time" step="900"></div></div>
+      <label>Nachricht</label><textarea id="rn" placeholder="z. B. auch andere Zeiten am Wochenende möglich"></textarea>
+      <div class="btns"><button class="btn ghost" type="button" id="rgo">Anfrage senden</button></div></details>
+    <p class="tag" style="margin-top:12px">Personal Trainings vor Ort finden im Raum Willich statt und kosten 55–70 € pro Termin. Calls im Rahmen deines Coachings sind inklusive.</p>`,el=>{
+    const bg=el.querySelector("#bgo");
+    if(bg)bg.onclick=async()=>{const r=el.querySelector('input[name="slot"]:checked');if(!r){toast("Bitte einen Termin wählen");return}
+      try{const ok=await window.triClient.book(+r.value,el.querySelector("#bnote").value);
+        if(!ok){toast("Der Termin ist gerade weg, bitte einen anderen wählen");bookingSheet();return}
+        toast("Gebucht!");closeSheet();loadClientStart()}catch(_){toast("Ging nicht, bitte nochmal")}};
+    el.querySelector("#rgo").onclick=async()=>{const d=el.querySelector("#rd").value,t=el.querySelector("#rt").value,k=el.querySelector("#rk").value;
+      if(!d||!t){toast("Bitte Tag und Uhrzeit wählen");return}
+      const starts=new Date(d+"T"+t);if(starts<new Date()){toast("Bitte einen Termin in der Zukunft wählen");return}
+      try{await window.triClient.request(starts.toISOString(),k==="erstgespraech"?15:k==="training"?75:30,k,el.querySelector("#rn").value);
+        toast("Anfrage gesendet");closeSheet();loadClientStart()}catch(_){toast("Ging nicht, bitte nochmal")}}})}
+
+// ---------- Termine (Coach) ----------
+function renderCoachSlots(){
+  const co=S.coach;if(!co||!co.coach||!window.triCoach.slots)return"";
+  if(co.slots===undefined){co.slots=null;window.triCoach.slots().then(x=>{co.slots=x;if(S.view==="profile")render()}).catch(()=>{co.slots=[]});return""}
+  const list=co.slots||[],req=list.filter(x=>x.status==="anfrage"),rest=list.filter(x=>x.status!=="anfrage");
+  const row=x=>`<div class="row between" style="padding:6px 0;border-top:1px solid var(--line)"><span><b>${esc(KSHORT[x.kind]||x.kind)}</b> · ${esc(fmtSlot(x.starts_at))} <span class="tag">${x.minutes} min${x.place?" · "+esc(x.place):""}</span><br>
+    <span class="tag">${x.status==="frei"?"frei":x.status==="anfrage"?"Anfrage von <b>"+esc(x.client_name||"")+"</b>":"gebucht von <b>"+esc(x.client_name||"")+"</b>"}${x.client_note?" · „"+esc(x.client_note)+"“":""}</span></span>
+    <span class="btns" style="margin:0;flex-wrap:nowrap">${x.status==="anfrage"?`<button class="btn sm" type="button" data-sl="gebucht" data-id="${x.id}">Bestätigen</button><button class="btn sm ghost" type="button" data-sl="abgesagt" data-id="${x.id}">Absagen</button>`:
+      x.status==="gebucht"?`<button class="btn sm ghost" type="button" data-sl="frei" data-id="${x.id}">Freigeben</button>`:`<button class="btn sm ghost" type="button" data-sl="abgesagt" data-id="${x.id}">Löschen</button>`}</span></div>`;
+  return`<h3 class="sectiontitle">Termine${req.length?` <span style="background:var(--gold);color:var(--green);border-radius:99px;padding:1px 8px;font-size:.8rem">${req.length} Anfrage${req.length>1?"n":""}</span>`:""}</h3><div class="card">
+    <form id="slform"><div class="grid2"><div><label>Art</label><select name="kind">${Object.entries(KSHORT).map(([k,v])=>`<option value="${k}"${k==="call"?" selected":""}>${v}</option>`).join("")}</select></div>
+    <div><label>Dauer (min)</label><input name="mins" type="number" value="30" min="10" max="240" step="5"></div>
+    <div><label>Tag</label><input name="day" type="date" min="${iso(new Date())}" required></div><div><label>Uhrzeit</label><input name="time" type="time" step="900" required></div></div>
+    <label>Ort / Link (freiwillig)</label><input name="place" placeholder="z. B. Zoom-Link, Sportpark Willich">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="weekly" style="width:auto"> die nächsten 4 Wochen jeweils zur selben Zeit</label>
+    <div class="btns"><button class="btn" type="submit">Freien Termin einstellen</button></div></form>
+    <p class="tag" style="margin:8px 0 0">Deine Athleten sehen freie Termine in ihrer App und buchen sie direkt. Wunschtermine kommen hier als Anfrage an.</p>
+    <div style="margin-top:8px">${[...req,...rest].map(row).join("")||`<div class="tag">Noch keine Termine.</div>`}</div></div>`}
+function bindCoachSlots(){
+  const f=document.getElementById("slform");
+  if(f)f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f);const base=new Date(fd.get("day")+"T"+fd.get("time"));
+    if(isNaN(base)||base<new Date()){toast("Bitte Tag und Uhrzeit in der Zukunft wählen");return}
+    const n=fd.get("weekly")?4:1;
+    try{for(let i=0;i<n;i++){const d=new Date(base);d.setDate(d.getDate()+7*i);await window.triCoach.slotAdd(d.toISOString(),+fd.get("mins")||30,fd.get("kind"),String(fd.get("place")||"").trim())}
+      toast(n>1?"4 Termine eingestellt":"Termin eingestellt");S.coach.slots=undefined;render()}catch(_){toast("Ging nicht, bitte nochmal")}};
+  document.querySelectorAll("[data-sl]").forEach(b=>b.onclick=async()=>{
+    try{await window.triCoach.slotSet(+b.dataset.id,b.dataset.sl);S.coach.slots=undefined;render()}catch(_){toast("Ging nicht, bitte nochmal")}})}
+
 // ---------- Events ----------
 document.getElementById("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.view=b.dataset.v;if(S.view==="nutrition")S.nutDate=iso(new Date());render();window.scrollTo(0,0)});
 document.getElementById("main").addEventListener("click",e=>{
@@ -1432,7 +1603,7 @@ document.getElementById("main").addEventListener("click",e=>{
   else if(a==="sprev"){S.statsWeek=addDays(S.statsWeek,-7);render()}
   else if(a==="snext"){S.statsWeek=addDays(S.statsWeek,7);render()}
 });
-const _render=render;render=function(){_render();const gl=document.getElementById("goalline");if(gl)gl.textContent=S.settings.goal||"";if(S.view==="profile"){bindProfile();bindAccount()}
+const _render=render;render=function(){_render();const gl=document.getElementById("goalline");if(gl)gl.textContent=S.settings.goal||"";if(S.view==="profile"){bindProfile();bindAccount();bindStart();bindCoachSlots()}
   if(S.view==="workouts"){const q=document.getElementById("libq");if(q){q.oninput=()=>{S.lib.q=q.value;clearTimeout(q._t);q._t=setTimeout(()=>{const pos=q.selectionStart;render();const n=document.getElementById("libq");n.focus();n.setSelectionRange(pos,pos)},250)}}
     const so=document.getElementById("libsort");if(so)so.onchange=()=>{S.lib.sort=so.value;render()}}};
 render();connect();

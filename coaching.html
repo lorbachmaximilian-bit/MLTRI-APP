@@ -188,11 +188,21 @@ textarea{min-height:84px;resize:vertical}
       <div class="big">🎉</div>
       <h1 style="font-size:1.4rem;margin:6px 0">Danke, <span id="dName"></span>!</h1>
       <p id="dPromo" hidden style="background:var(--gold);color:var(--green);border-radius:10px;padding:10px;font-weight:700"></p>
-      <p>Deine Anmeldung ist bei mir angekommen. Ich melde mich innerhalb von 24 Stunden (werktags) für unser kostenloses Erstgespräch.</p>
-      <a class="btn green" id="wa" target="_blank" rel="noopener">Erstgespräch per WhatsApp ausmachen</a>
-      <a class="btn" id="toApp" href="./">App öffnen</a>
+      <p>Deine Anmeldung ist bei mir angekommen. Ich melde mich innerhalb von 24 Stunden (werktags).</p>
       <p class="fine" id="dAcc"></p>
     </div>
+    <h2>So geht's jetzt weiter</h2>
+    <ol class="steps" style="text-align:left">
+      <li><b>Erstgespräch buchen.</b> 15 Minuten, kostenlos. Termin direkt in der App wählen oder per WhatsApp ausmachen.</li>
+      <li><b>Fragebogen ausfüllen.</b> Ziele, Alltag, Ausrüstung, Gesundheit. Dauert etwa 10 Minuten.</li>
+      <li><b>App installieren.</b> Auf den Startbildschirm legen, dann öffnest du sie wie jede andere App. <a href="install.html">Anleitung</a></li>
+      <li><b>intervals.icu verbinden.</b> Kostenloses Konto anlegen, deine Uhr (Garmin, Wahoo, Coros, Suunto, Polar) koppeln und den API-Schlüssel in der App im Profil eintragen. So kommen die Einheiten auf deine Uhr und deine Daten zu mir.</li>
+      <li><b>Leistungswerte eintragen,</b> soweit bekannt (FTP, Laufschwelle, Schwimmtempo). Was fehlt, testen wir gemeinsam.</li>
+    </ol>
+    <p class="fine" style="text-align:left">Die Schritte findest du auch in der App unter <b>Profil</b> als Checkliste.</p>
+    <a class="btn" href="./" data-open="termin" id="toBook">Erstgespräch-Termin wählen</a>
+    <a class="btn green" href="./" data-open="fragebogen">Fragebogen ausfüllen</a>
+    <a class="btn" id="wa" target="_blank" rel="noopener" style="background:#fff;border:1.5px solid var(--green)">Lieber per WhatsApp</a>
   </section>
   <p class="fine" style="text-align:center;margin-top:24px">ML Tri Coaching · Maximilian Lorbach · Kirchhofstraße 25A · 47877 Willich · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a></p>
 </main>
@@ -208,7 +218,7 @@ textarea{min-height:84px;resize:vertical}
   let promo=null;
 
   document.querySelectorAll("[data-m]").forEach(s=>s.textContent=PRICE[s.dataset.m]+" €/Mon.");
-  document.querySelectorAll("[data-open]").forEach(a=>a.onclick=e=>{e.preventDefault();const d=$(a.dataset.open);d.open=true;d.scrollIntoView({behavior:"smooth",block:"start"})});
+  document.querySelectorAll("form [data-open]").forEach(a=>a.onclick=e=>{e.preventDefault();const d=$(a.dataset.open);d.open=true;d.scrollIntoView({behavior:"smooth",block:"start"})});
 
   function update(){
     const pkg=f.elements.package.value,m=+f.elements.months.value,addon=f.elements.fueling_addon.checked;
@@ -271,6 +281,7 @@ textarea{min-height:84px;resize:vertical}
     else if(j.account==="exists")$("dAcc").textContent="Mit dieser E-Mail gibt es schon einen App-Zugang. Melde dich mit deinem bisherigen Passwort an.";
     $("page").hidden=true;f.hidden=true;$("promo").hidden=true;$("done").hidden=false;scrollTo(0,0);
   };
+  document.querySelectorAll("#done [data-open]").forEach(x=>x.onclick=()=>sessionStorage.setItem("trisys:open",x.dataset.open));
   if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 </script>
