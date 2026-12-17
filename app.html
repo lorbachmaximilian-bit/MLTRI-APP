@@ -165,7 +165,11 @@ nav.bar svg{width:22px;height:22px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 8px}
 .step{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:8px;background:var(--bg)}
 .step.rep{border-color:var(--gold);background:var(--gold-soft)}
-.step .grid4{display:grid;grid-template-columns:1.2fr .9fr .9fr .9fr auto;gap:6px;align-items:end}
+.step .grid4{display:grid;grid-template-columns:1.2fr .9fr .9fr .9fr;gap:6px;align-items:end}
+@media (max-width:480px){.step .grid4{grid-template-columns:1fr 1fr}}
+.step .sh{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.step .sh>b{font-size:.74rem;color:var(--ink-soft);font-weight:600}
+.tools{display:flex;gap:4px;flex:none}.tools button{border:1px solid var(--line);background:var(--surface);color:var(--ink-soft);border-radius:8px;min-width:34px;height:32px;font-size:.95rem;padding:0 6px;cursor:pointer}.tools button:disabled{opacity:.3}
 .step label{margin:0 0 3px;font-size:.68rem}
 .step input,.step select{padding:7px 6px;font-size:.85rem}
 .step .hint{font-size:.72rem;color:var(--ink-soft);margin-top:4px}
@@ -568,7 +572,7 @@ function durB(min){return min<60?"s":min<90?"m":min<150?"l":"xl"}
 function renderWorkouts(){
   const F=S.lib||(S.lib={sp:"all",du:"all",it:"all",q:"",sort:"name",done:false});
   const ORD={bike:0,run:1,swim:2,strength:3};const IO={locker:0,moderat:1,hart:2};
-  let arr=[...S.workouts.values()].map(w=>{const st=wStats(w);return {w,st,it:wIntensity(w),dn:wDone(w.id)}});
+  let arr=[...S.workouts.values()].filter(w=>!w.variantOf).map(w=>{const st=wStats(w);return {w,st,it:wIntensity(w),dn:wDone(w.id)}});
   const total=arr.length;
   arr=arr.filter(x=>(F.sp==="all"||x.w.sport===F.sp)&&(F.du==="all"||durB(x.st.min)===F.du)&&(F.it==="all"||x.it===F.it)&&(!F.done||x.dn.n)
     &&(!F.q||(x.w.name+" "+(x.w.tags||"")+" "+Object.values(eqOf(x.w).items).map(i=>i.label).join(" ")).toLowerCase().includes(F.q.toLowerCase())));
@@ -819,9 +823,9 @@ function renderNutrition(){
 // ---------- Sheets ----------
 function openSheet(html,onMount){const r=document.getElementById("sheetRoot");
   r.innerHTML=`<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog"><div class="grip"></div>${html}</div></div>`;
-  document.getElementById("sbg").addEventListener("click",e=>{if(e.target.id==="sbg")closeSheet()});
+  SHEET_GUARD=null;document.getElementById("sbg").addEventListener("click",e=>{if(e.target.id==="sbg"&&(!SHEET_GUARD||SHEET_GUARD()))closeSheet()});
   if(onMount)onMount(r.querySelector(".sheet"))}
-function closeSheet(){document.getElementById("sheetRoot").innerHTML=""}
+function closeSheet(){SHEET_GUARD=null;document.getElementById("sheetRoot").innerHTML=""}
 
 function sessionSheet(date,id){
   const doc=dayDoc(date);const s=(doc.sessions||[]).find(x=>x.id===id);if(!s)return;
@@ -841,12 +845,14 @@ function sessionSheet(date,id){
   h+=`<div class="btns"><button class="btn${s.done?" ghost":""}" data-a="done">${s.done?"Als offen markieren":"Erledigt + Tagebuch"}</button>
     ${w&&w.sport==="bike"&&!s.done?`<button class="btn" data-a="ride">▶ In der App fahren</button>`:""}
     ${w&&(w.sport==="bike"||w.sport==="run")?`<button class="btn gold" data-a="export">${w.sport==="bike"?"Export Garmin/Zwift":"Export Garmin"}</button>`:""}
+    ${s.sport!=="other"||w?`<button class="btn ghost" data-a="wk">${w?"Workout ändern":"Workout bauen"}</button>`:""}
     <button class="btn ghost" data-a="edit">Bearbeiten</button><button class="btn ghost" data-a="move">Verschieben</button></div>`;
   openSheet(h,el=>{
     el.querySelector('[data-a="done"]').onclick=()=>{toggleDone(date,id,true)};
     const ex=el.querySelector('[data-a="export"]');if(ex)ex.onclick=()=>exportWorkout(w);
     const rd=el.querySelector('[data-a="ride"]');if(rd)rd.onclick=()=>startRide(w,date,id);
     el.querySelector('[data-a="edit"]').onclick=()=>editSessionSheet(date,s);
+    {const wk=el.querySelector('[data-a="wk"]');if(wk)wk.onclick=()=>sessionWorkoutSheet(date,s)}
     const al=el.querySelector('[data-a="editlog"]');if(al)al.onclick=()=>{const e=logFor(date,id);if(e)logSheet(e,false)};
     el.querySelector('[data-a="move"]').onclick=()=>moveSheet(date,s);
   })}
@@ -880,7 +886,7 @@ function toggleDone(date,id,fromSheet){
 
 function editSessionSheet(date,s){
   const isNew=!s;s=s?clone(s):{id:uid(),sport:"bike",title:"",time:"",dur:60,kcal:"",key:false,desc:"",workoutId:""};
-  const opts=[...S.workouts.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(w=>`<option value="${esc(w.id)}" ${w.id===s.workoutId?"selected":""}>${esc(w.name)}</option>`).join("");
+  const opts=[...S.workouts.values()].filter(w=>!w.variantOf||w.id===s.workoutId).sort((a,b)=>a.name.localeCompare(b.name)).map(w=>`<option value="${esc(w.id)}" ${w.id===s.workoutId?"selected":""}>${esc(w.name)}</option>`).join("");
   openSheet(`<h2>${isNew?"Neue Einheit":"Einheit bearbeiten"}</h2><form id="sf">
     <div class="grid2"><div><label>Sportart</label><select name="sport">${Object.entries(SPORTS).map(([k,v])=>`<option value="${k}" ${k===s.sport?"selected":""}>${v}</option>`).join("")}</select></div>
     <div><label>Uhrzeit</label><input name="time" type="time" value="${esc(s.time)}"></div></div>
@@ -934,73 +940,129 @@ function logSheet(e,isFromPlan){
     const d=el.querySelector('[data-a="del"]');if(d)d.onclick=()=>{deleteLog(e.id);closeSheet()}})}
 
 // ---------- Workout builder ----------
-let WB=null;
+let WB=null,WBO=null,WB0="";var SHEET_GUARD=null;
+let RUNPACE=localStorage.getItem("mltri_runpace")==="1";
 function newStep(sport,type){if(sport==="swim")return {kind:"step",type:type||"active",dist:200,off:5,rest:20,note:""};return sport==="bike"?{kind:"step",type:type||"active",dur:600,lo:70,hi:75,note:""}:{kind:"step",type:type||"active",dur:600,lo:S.settings.runEasy,hi:S.settings.runEasy,note:""}}
-function builderSheet(w){
-  WB=clone(w);openSheet(`<div id="wb"></div>`,()=>drawBuilder())}
-function stepEditor(s,path,sport){
-  if(sport==="swim")return `<div class="step"><div class="grid4">
-    <div><label>Art</label><select data-p="${path}" data-k="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k===s.type?"selected":""}>${v}</option>`).join("")}</select></div>
-    <div><label>Distanz (m)</label><input data-p="${path}" data-k="dist" type="number" step="25" inputmode="numeric" value="${s.dist}"></div>
+function newWorkout(sp){return sp==="strength"?{id:"w"+uid(),_new:true,name:"",sport:sp,durMin:45,exercises:[{name:"",sets:3,reps:"10",load:"",note:""}]}:{id:"w"+uid(),_new:true,name:"",sport:sp,steps:[newStep(sp,"warmup"),newStep(sp,"active"),newStep(sp,"cooldown")]}}
+// opts: {date,sessionId} = beim Speichern diese Plan-Einheit mit dem Workout verknüpfen
+function builderSheet(w,opts){
+  WB=clone(w);WBO=opts||null;WB0=JSON.stringify(WB);openSheet(`<div id="wb"></div>`,()=>drawBuilder());
+  let armed=0;SHEET_GUARD=()=>{if(!WB||JSON.stringify(WB)===WB0||Date.now()-armed<4000)return true;armed=Date.now();toast("Nicht gespeichert – nochmal tippen zum Verwerfen");return false}}
+function wbUses(id){let n=0;S.plan.forEach(doc=>(doc.sessions||[]).forEach(s=>{if(s.workoutId===id&&!s.done)n++}));return n}
+function paceIn(kmh){if(!+kmh)return"";const s=Math.round(3600/kmh);return Math.floor(s/60)+":"+pad(s%60)}
+function paceParse(v){const m=String(v).trim().match(/^(\d{1,2})(?:[:.,](\d{1,2}))?$/);if(!m)return 0;const sec=+m[1]*60+(m[2]?+(m[2].length===1?m[2]+"0":m[2]):0);return sec>=120&&sec<=1200?Math.round(3600/sec*1000)/1000:0}
+function stepTools(path,first,last){return `<div class="tools"><button type="button" data-mv="${path}" data-d="-1" ${first?"disabled":""} aria-label="nach oben">↑</button><button type="button" data-mv="${path}" data-d="1" ${last?"disabled":""} aria-label="nach unten">↓</button><button type="button" data-cp="${path}" aria-label="kopieren">⧉</button><button type="button" data-del="${path}" aria-label="löschen">×</button></div>`}
+function stepEditor(s,path,sport,label,first,last){
+  const head=`<div class="sh"><b>${label} · ${TYPES[s.type]||""}</b>${stepTools(path,first,last)}</div>`;
+  const typeSel=`<div><label>Art</label><select data-p="${path}" data-k="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k===s.type?"selected":""}>${v}</option>`).join("")}</select></div>`;
+  const note=(ph)=>`<input data-p="${path}" data-k="note" placeholder="${ph}" value="${esc(s.note||"")}" style="margin-top:6px;padding:6px 8px;font-size:.8rem">`;
+  if(sport==="swim")return `<div class="step">${head}<div class="grid4">${typeSel}
+    <div><label>Distanz (m)</label><input data-p="${path}" data-k="dist" type="number" step="25" min="25" inputmode="numeric" value="${s.dist}"></div>
     <div><label>CSS ± s</label><input data-p="${path}" data-k="off" type="number" step="1" inputmode="numeric" value="${s.off}"></div>
-    <div><label>Pause (s)</label><input data-p="${path}" data-k="rest" type="number" step="5" inputmode="numeric" value="${s.rest}"></div>
-    <button class="x" type="button" data-del="${path}" aria-label="Schritt löschen">×</button></div>
-    <input data-p="${path}" data-k="note" placeholder="Hinweis, z. B. Pull, Technik, Kraul" value="${esc(s.note||"")}" style="margin-top:6px;padding:6px 8px;font-size:.8rem">
+    <div><label>Pause (s)</label><input data-p="${path}" data-k="rest" type="number" step="5" min="0" inputmode="numeric" value="${s.rest}"></div></div>
+    ${note("Hinweis, z. B. Pull, Technik, FLOSSEN")}
     <div class="hint num" data-hint="${path}">${targetText(sport,s)}</div></div>`;
-  const unit=sport==="bike"?"% FTP":"km/h";const stepv=sport==="bike"?1:0.1;
-  return `<div class="step"><div class="grid4">
-    <div><label>Art</label><select data-p="${path}" data-k="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k===s.type?"selected":""}>${v}</option>`).join("")}</select></div>
-    <div><label>Dauer (min)</label><input data-p="${path}" data-k="dur" type="number" step="0.25" inputmode="decimal" value="${+(s.dur/60).toFixed(2)}"></div>
-    <div><label>von ${unit}</label><input data-p="${path}" data-k="lo" type="number" step="${stepv}" inputmode="decimal" value="${s.lo}"></div>
-    <div><label>bis ${unit}</label><input data-p="${path}" data-k="hi" type="number" step="${stepv}" inputmode="decimal" value="${s.hi}"></div>
-    <button class="x" type="button" data-del="${path}" aria-label="Schritt löschen">×</button></div>
-    <input data-p="${path}" data-k="note" placeholder="Hinweis (optional), z. B. Kadenz 75" value="${esc(s.note||"")}" style="margin-top:6px;padding:6px 8px;font-size:.8rem">
+  const pm=sport==="run"&&RUNPACE;const unit=sport==="bike"?"% FTP":pm?"min/km":"km/h";const stepv=sport==="bike"?1:0.1;
+  const tgt=k=>pm?`<input data-p="${path}" data-k="${k}" data-pace="1" inputmode="decimal" placeholder="5:00" value="${paceIn(k==="lo"?s.lo:(s.hi||s.lo))}">`
+    :`<input data-p="${path}" data-k="${k}" type="number" step="${stepv}" inputmode="decimal" value="${s[k]}">`;
+  return `<div class="step">${head}<div class="grid4">${typeSel}
+    <div><label>Dauer (min)</label><input data-p="${path}" data-k="dur" type="number" step="0.25" min="0" inputmode="decimal" value="${+(s.dur/60).toFixed(2)}"></div>
+    <div><label>von ${unit}</label>${tgt("lo")}</div>
+    <div><label>bis ${unit}</label>${tgt("hi")}</div></div>
+    ${note("Hinweis (optional), z. B. Kadenz 90")}
     <div class="hint num" data-hint="${path}">${targetText(sport,s)}</div></div>`}
+function wbAt(w,path){const p=String(path).split(".").map(Number);return p.length===2?{arr:w.steps[p[0]].steps,i:p[1],p}:{arr:w.steps,i:p[0],p}}
+function wbMove(w,path,d){const {arr,i,p}=wbAt(w,path);const j=i+d;
+  if(j>=0&&j<arr.length){[arr[i],arr[j]]=[arr[j],arr[i]];return}
+  if(p.length===2){const [x]=arr.splice(i,1);w.steps.splice(d<0?p[0]:p[0]+1,0,x);if(!arr.length)w.steps.splice(d<0?p[0]+1:p[0],1)}}
 function drawBuilder(){
   const w=WB,el=document.getElementById("wb");if(!el)return;if(w.sport==="strength")return drawStrength();const st=wStats(w);
-  let steps="";(w.steps||[]).forEach((s,i)=>{
-    if(s.kind==="repeat"){steps+=`<div class="step rep"><div class="row between"><div class="row"><b style="font-size:.85rem">Wiederholung</b>
-      <input data-p="${i}" data-k="count" type="number" min="1" inputmode="numeric" value="${s.count}" style="width:64px;padding:6px"><span class="tag">×</span></div>
-      <button class="x" type="button" data-del="${i}" aria-label="Block löschen">×</button></div>
-      ${(s.steps||[]).map((x,j)=>stepEditor(x,i+"."+j,w.sport)).join("")}
+  w.steps=w.steps||[];const n=w.steps.length;let steps="";
+  w.steps.forEach((s,i)=>{
+    if(s.kind==="repeat"){const inner=s.steps||[];const t=inner.reduce((a,x)=>a+stepTime(w,x),0)*(+s.count||1);
+      steps+=`<div class="step rep"><div class="sh"><div class="row" style="gap:6px"><b style="font-size:.85rem;color:var(--ink)">${i+1} · Block</b>
+      <input data-p="${i}" data-k="count" type="number" min="1" inputmode="numeric" value="${s.count}" style="width:58px;padding:6px"><span class="tag">× · ${fmtSec(t)}</span></div>
+      ${stepTools(i,i===0,i===n-1)}</div>
+      ${inner.map((x,j)=>stepEditor(x,i+"."+j,w.sport,(i+1)+"."+(j+1),false,false)).join("")}
       <button class="add" type="button" data-addin="${i}" style="margin-top:8px">+ Schritt im Block</button></div>`}
-    else steps+=stepEditor(s,String(i),w.sport)});
-  el.innerHTML=`<h2>${w._new?"Neues Workout":"Workout bearbeiten"}</h2>
-    <label>Name</label><input id="wbname" value="${esc(w.name)}">
-    <label>Intensität</label><select id="wbint"><option value="">Automatisch (${INT_L[wIntensity({...w,intensity:""})]})</option>${Object.entries(INT_L).map(([k,v])=>`<option value="${k}" ${w.intensity===k?"selected":""}>${v}</option>`).join("")}</select>
+    else steps+=stepEditor(s,String(i),w.sport,String(i+1),i===0,i===n-1)});
+  const uses=w._new?0:wbUses(w.id);const WH=w.sport==="run"?WHERE_RUN:WHERE;
+  el.innerHTML=`<h2>${w.variantOf&&WBO?"Workout für "+fmtDate(parseIso(WBO.date)):w._new?"Neues Workout":"Workout bearbeiten"}</h2>
+    ${WBO&&WBO.date?`<p class="tag" style="margin:0 0 4px">Gilt nur für ${fmtDate(parseIso(WBO.date))} – die Vorlage in der Bibliothek bleibt wie sie ist.</p>`:""}
+    <label>Name</label><input id="wbname" value="${esc(w.name)}" placeholder="z. B. 3×10 min Sweet Spot">
+    <div class="grid2"><div><label>Intensität</label><select id="wbint"><option value="">Automatisch (${INT_L[wIntensity({...w,intensity:""})]})</option>${Object.entries(INT_L).map(([k,v])=>`<option value="${k}" ${w.intensity===k?"selected":""}>${v}</option>`).join("")}</select></div>
+    ${w.sport!=="swim"?`<div><label>Ort</label><select id="wbwhere"><option value="">egal</option>${Object.entries(WH).map(([k,v])=>`<option value="${k}" ${w.where&&w.where.o===k?"selected":""}>${v}</option>`).join("")}</select></div>`:"<div></div>"}</div>
+    ${w.sport==="run"?`<div class="seg" style="margin-top:10px"><button type="button" data-a="rkmh" class="${RUNPACE?"":"on"}">Tempo in km/h</button><button type="button" data-a="rpace" class="${RUNPACE?"on":""}">Pace in min/km</button></div>`:""}
     ${w.sport==="swim"?`<label>Material <span class="tag">${Array.isArray(w.equipment)?'manuell · <button class="lnk" type="button" data-a="eqauto">automatisch erkennen</button>':"automatisch erkannt · antippen zum Ändern"}</span></label><div class="eqpick" id="wbeq">${eqPickHtml(w)}</div>`:""}
     <div class="kv" id="wbstats">${statsHtml(w,st)}</div>
     <div id="wbprof">${profileSvg(w,true)}</div>
-    <div>${steps}</div>
+    <div>${steps||'<div class="empty">Noch keine Schritte.</div>'}</div>
     <div class="btns"><button class="btn sm ghost" type="button" data-a="addstep">+ Schritt</button><button class="btn sm ghost" type="button" data-a="addrep">+ Wiederholung</button></div>
     <div class="btns"><button class="btn" type="button" data-a="save">Speichern</button>
-    ${w._new||w.sport==="swim"?(w._new?"":`<button class="btn ghost" type="button" data-a="dup">Duplizieren</button><button class="btn danger" type="button" data-a="del">Löschen</button>`):`<button class="btn gold" type="button" data-a="export">${w.sport==="bike"?"Export Garmin/Zwift":"Export Garmin"}</button><button class="btn ghost" type="button" data-a="dup">Duplizieren</button><button class="btn danger" type="button" data-a="del">Löschen</button>`}</div>`;
+    ${WBO?"":`<button class="btn ghost" type="button" data-a="saveplan">Speichern + in Plan</button>`}
+    ${w.sport!=="swim"&&!w._new?`<button class="btn gold" type="button" data-a="export">${w.sport==="bike"?"Export Garmin/Zwift":"Export Garmin"}</button>`:""}
+    ${w._new||WBO?"":`<button class="btn ghost" type="button" data-a="dup">Duplizieren</button><button class="btn danger" type="button" data-a="del">Löschen</button>`}</div>
+    ${uses>1&&!WBO?`<p class="tag" style="margin-top:8px">Änderungen gelten für alle ${uses} geplanten Einheiten mit diesem Workout. Nur einen Tag ändern: Einheit im Kalender öffnen → „Workout ändern“.</p>`:""}`;
   el.querySelector("#wbname").oninput=e=>{w.name=e.target.value};
   {const wi=el.querySelector("#wbint");if(wi)wi.onchange=()=>{w.intensity=wi.value}}
+  {const wh=el.querySelector("#wbwhere");if(wh)wh.onchange=()=>{if(wh.value)w.where={...(w.where||{}),o:wh.value};else delete w.where}}
+  {const a=el.querySelector('[data-a="rkmh"]'),b=el.querySelector('[data-a="rpace"]');const set=v=>{RUNPACE=v;localStorage.setItem("mltri_runpace",v?"1":"0");drawBuilder()};if(a)a.onclick=()=>set(false);if(b)b.onclick=()=>set(true)}
   {const ep=el.querySelector("#wbeq");if(ep)ep.onclick=ev=>{const b=ev.target.closest("[data-eq]");if(!b)return;const cur=eqOf(w).items,k=b.dataset.eq;
     const st=cur[k]?(cur[k].need===true?"opt":"off"):"on";const arr=Object.entries(cur).filter(([x])=>x!==k).map(([x,it])=>x+(it.need===true?"":"?"));
     if(st==="on")arr.push(k);else if(st==="opt")arr.push(k+"?");w.equipment=arr;drawBuilder()}}
   {const ea=el.querySelector('[data-a="eqauto"]');if(ea)ea.onclick=()=>{delete w.equipment;drawBuilder()}}
   el.querySelectorAll("[data-p]").forEach(inp=>{inp.addEventListener(inp.tagName==="SELECT"?"change":"input",()=>{
     const p=inp.dataset.p.split(".").map(Number),k=inp.dataset.k;let s=p.length===2?w.steps[p[0]].steps[p[1]]:w.steps[p[0]];
-    let v=inp.value;if(k==="dur")v=Math.round((+v||0)*60);else if(["lo","hi","count","dist","off","rest"].includes(k))v=+v||0;s[k]=v;
+    let v=inp.value;
+    if(inp.dataset.pace){v=paceParse(v);if(!v)return}
+    else if(k==="dur")v=Math.round((+v||0)*60);else if(["lo","hi","count","dist","off","rest"].includes(k))v=+v||0;
+    if(k==="count")v=Math.max(1,v);s[k]=v;
     if(k==="lo"&&(+s.hi<+s.lo))s.hi=s.lo;
+    if(k==="type"){drawBuilder();return}
     const hint=el.querySelector(`[data-hint="${inp.dataset.p}"]`);if(hint&&s.kind!=="repeat")hint.textContent=targetText(w.sport,s);
     el.querySelector("#wbstats").innerHTML=statsHtml(w,wStats(w));el.querySelector("#wbprof").innerHTML=profileSvg(w,true);
     {const ep=el.querySelector("#wbeq");if(ep&&k==="note")ep.innerHTML=eqPickHtml(w)}})});
-  el.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const p=b.dataset.del.split(".").map(Number);
-    if(p.length===2)w.steps[p[0]].steps.splice(p[1],1);else w.steps.splice(p[0],1);drawBuilder()});
-  el.querySelectorAll("[data-addin]").forEach(b=>b.onclick=()=>{w.steps[+b.dataset.addin].steps.push(newStep(w.sport,"rest"));drawBuilder()});
+  el.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const {arr,i,p}=wbAt(w,b.dataset.del);arr.splice(i,1);if(p.length===2&&!arr.length)w.steps.splice(p[0],1);drawBuilder()});
+  el.querySelectorAll("[data-mv]").forEach(b=>b.onclick=()=>{wbMove(w,b.dataset.mv,+b.dataset.d);drawBuilder()});
+  el.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>{const {arr,i}=wbAt(w,b.dataset.cp);arr.splice(i+1,0,clone(arr[i]));drawBuilder()});
+  el.querySelectorAll("[data-addin]").forEach(b=>b.onclick=()=>{w.steps[+b.dataset.addin].steps.push(newStep(w.sport,w.sport==="swim"?"active":"rest"));drawBuilder()});
   el.querySelector('[data-a="addstep"]').onclick=()=>{w.steps.push(newStep(w.sport));drawBuilder()};
   el.querySelector('[data-a="addrep"]').onclick=()=>{const a=newStep(w.sport,"active"),b=newStep(w.sport,"rest");
     if(w.sport==="swim"){a.dist=100;a.off=0;a.rest=15;w.steps.push({kind:"repeat",count:6,steps:[a]});drawBuilder();return}
     if(w.sport==="bike"){a.dur=300;a.lo=90;a.hi=94;b.dur=120;b.lo=55;b.hi=55}else{a.dur=240;a.lo=+(S.settings.runThr).toFixed(1);a.hi=a.lo;b.dur=120;b.lo=9.5;b.hi=9.5}
     w.steps.push({kind:"repeat",count:3,steps:[a,b]});drawBuilder()};
-  el.querySelector('[data-a="save"]').onclick=()=>{if(!w.name.trim()){toast("Bitte einen Namen eingeben");return}const n=clone(w);delete n._new;saveWorkout(n);closeSheet();toast("Workout gespeichert")};
+  const finish=()=>{if(!w.name.trim()){toast("Bitte einen Namen eingeben");return null}
+    if(!flatten(w.steps).length){toast("Bitte mindestens einen Schritt anlegen");return null}
+    const n=clone(w);delete n._new;n.name=n.name.trim();saveWorkout(n);WB0=JSON.stringify(WB);return n};
+  el.querySelector('[data-a="save"]').onclick=()=>{const n=finish();if(!n)return;
+    if(WBO&&WBO.date){wbLinkSession(WBO,n);SHEET_GUARD=null;sessionSheet(WBO.date,WBO.sessionId);toast("Für diesen Tag gespeichert");return}
+    closeSheet();toast("Workout gespeichert")};
+  {const sp=el.querySelector('[data-a="saveplan"]');if(sp)sp.onclick=()=>{const n=finish();if(!n)return;SHEET_GUARD=null;toPlanSheet(n)}}
   const ex=el.querySelector('[data-a="export"]');if(ex)ex.onclick=()=>exportWorkout(w);
-  const du=el.querySelector('[data-a="dup"]');if(du)du.onclick=()=>{const n=clone(w);n.id="w"+uid();n.name=w.name+" (Kopie)";n._new=true;WB=n;drawBuilder()};
-  const de=el.querySelector('[data-a="del"]');if(de)de.onclick=()=>{let armed=de.dataset.armed;if(!armed){de.dataset.armed=1;de.textContent="Wirklich löschen?";return}deleteWorkout(w.id);closeSheet();toast("Gelöscht")};
+  const du=el.querySelector('[data-a="dup"]');if(du)du.onclick=()=>{const n=clone(w);n.id="w"+uid();n.name=w.name+" (Kopie)";n._new=true;delete n.variantOf;WB=n;WB0="";drawBuilder();toast("Kopie – jetzt anpassen und speichern")};
+  const de=el.querySelector('[data-a="del"]');if(de)de.onclick=()=>{if(!de.dataset.armed){de.dataset.armed=1;de.textContent=uses?`Wirklich löschen? (${uses}× im Plan)`:"Wirklich löschen?";return}SHEET_GUARD=null;deleteWorkout(w.id);closeSheet();toast("Gelöscht")};
 }
+// Plan-Einheit auf ein (neues/kopiertes) Workout zeigen lassen
+function wbLinkSession(o,w){const doc=clone(dayDoc(o.date));doc.date=o.date;doc.sessions=doc.sessions||[];const s=doc.sessions.find(x=>x.id===o.sessionId);if(!s)return;
+  const old=s.workoutId?S.workouts.get(s.workoutId):null;if(!s.title||(old&&s.title===old.name)||o.isNew)s.title=w.name;
+  s.workoutId=w.id;s.sport=w.sport;saveDay(o.date,doc)}
+// Aus dem Kalender: Workout einer Einheit ändern oder neu bauen
+function sessionWorkoutSheet(date,s){
+  const w=s.workoutId?S.workouts.get(s.workoutId):null;const o={date,sessionId:s.id};
+  if(!w){const sp=SPORTS[s.sport]&&s.sport!=="other"?s.sport:"";
+    const go=sp2=>{const n=newWorkout(sp2);n.name=s.title||"";builderSheet(n,{...o,isNew:true})};
+    if(sp)return go(sp);
+    return openSheet(`<h2>Workout bauen</h2><div class="btns">${Object.entries({bike:"Rad",run:"Laufen",swim:"Schwimmen",strength:"Kraft"}).map(([k,v])=>`<button class="btn ghost" data-nw="${k}">${v}</button>`).join("")}</div>`,el=>el.querySelectorAll("[data-nw]").forEach(b=>b.onclick=()=>go(b.dataset.nw)))}
+  if(w.variantOf)return builderSheet(w,o);
+  const uses=wbUses(w.id);
+  openSheet(`<h2>Workout ändern</h2><p style="margin:4px 0 0;color:var(--ink-soft);font-size:.86rem">${esc(w.name)}</p>
+    <div class="list" style="margin-top:12px">
+    <button class="card" style="text-align:left;width:100%" data-c="day"><b>Nur für diesen Tag</b><div class="tag" style="margin-top:4px">Die App legt eine Kopie für ${fmtDate(parseIso(date))} an. Die Vorlage und andere Tage bleiben gleich.</div></button>
+    <button class="card" style="text-align:left;width:100%" data-c="all"><b>Vorlage ändern</b><div class="tag" style="margin-top:4px">Gilt für ${uses>1?"alle "+uses+" geplanten Einheiten":"alle Einheiten"} mit diesem Workout.</div></button>
+    <button class="card" style="text-align:left;width:100%" data-c="other"><b>Anderes Workout wählen</b><div class="tag" style="margin-top:4px">Ein Workout aus der Bibliothek für diesen Tag nehmen.</div></button></div>`,el=>{
+    el.querySelector('[data-c="day"]').onclick=()=>{const n=clone(w);n.id="w"+uid();n.variantOf=w.id;n.day=date;n._new=true;builderSheet(n,o)};
+    el.querySelector('[data-c="all"]').onclick=()=>builderSheet(w,null);
+    el.querySelector('[data-c="other"]').onclick=()=>editSessionSheet(date,s)})}
 function drawStrength(){
   const w=WB,el=document.getElementById("wb");w.exercises=w.exercises||[];
   el.innerHTML=`<h2>${w._new?"Neue Krafteinheit":"Krafteinheit bearbeiten"}</h2>
@@ -1024,7 +1086,8 @@ function drawStrength(){
   el.querySelectorAll("[data-i]").forEach(inp=>inp.oninput=()=>{w.exercises[+inp.dataset.i][inp.dataset.k]=inp.value});
   el.querySelectorAll("[data-dx]").forEach(b=>b.onclick=()=>{w.exercises.splice(+b.dataset.dx,1);drawStrength()});
   el.querySelector('[data-a="addex"]').onclick=()=>{w.exercises.push({name:"",sets:3,reps:"10",load:"",note:""});drawStrength()};
-  el.querySelector('[data-a="save"]').onclick=()=>{if(!w.name.trim()){toast("Bitte einen Namen eingeben");return}const n=clone(w);delete n._new;saveWorkout(n);closeSheet();toast("Gespeichert")};
+  el.querySelector('[data-a="save"]').onclick=()=>{if(!w.name.trim()){toast("Bitte einen Namen eingeben");return}const n=clone(w);delete n._new;saveWorkout(n);
+    if(WBO&&WBO.date){wbLinkSession(WBO,n);sessionSheet(WBO.date,WBO.sessionId);toast("Für diesen Tag gespeichert");return}closeSheet();toast("Gespeichert")};
   const du=el.querySelector('[data-a="dup"]');if(du)du.onclick=()=>{const n=clone(w);n.id="w"+uid();n.name=w.name+" (Kopie)";n._new=true;WB=n;drawStrength()};
   const de=el.querySelector('[data-a="del"]');if(de)de.onclick=()=>{if(!de.dataset.armed){de.dataset.armed=1;de.textContent="Wirklich löschen?";return}deleteWorkout(w.id);closeSheet();toast("Gelöscht")};
 }
@@ -1116,8 +1179,8 @@ document.getElementById("main").addEventListener("click",e=>{
   else if(a==="toggle")toggleDone(t.dataset.date,t.dataset.id);
   else if(a==="sess")sessionSheet(t.dataset.date,t.dataset.id);
   else if(a==="addsess")editSessionSheet(t.dataset.date,null);
-  else if(a==="newwkmenu")openSheet(`<h2>Neues Workout</h2><div class="btns">${Object.entries({bike:"Rad",run:"Laufen",swim:"Schwimmen",strength:"Kraft"}).map(([k,v])=>`<button class="btn ghost" data-nw="${k}">${v}</button>`).join("")}</div>`,el=>el.querySelectorAll("[data-nw]").forEach(b=>b.onclick=()=>{const sp=b.dataset.nw;
-      builderSheet(sp==="strength"?{id:"w"+uid(),_new:true,name:"",sport:sp,durMin:45,exercises:[{name:"",sets:3,reps:"10",load:"",note:""}]}:{id:"w"+uid(),_new:true,name:"",sport:sp,steps:[newStep(sp,"warmup"),newStep(sp,"active"),newStep(sp,"cooldown")]})}))
+  else if(a==="newwkmenu")openSheet(`<h2>Neues Workout</h2><div class="btns">${Object.entries({bike:"Rad",run:"Laufen",swim:"Schwimmen",strength:"Kraft"}).map(([k,v])=>`<button class="btn ghost" data-nw="${k}">${v}</button>`).join("")}</div>
+    <p class="tag" style="margin-top:12px">Tipp: Ein bestehendes Workout öffnen und „Duplizieren“ tippen – dann hast du eine Kopie zum Umbauen.</p>`,el=>el.querySelectorAll("[data-nw]").forEach(b=>b.onclick=()=>builderSheet(newWorkout(b.dataset.nw))));
   else if(a==="wkf"){S.wkFilter=t.dataset.f;render()}
   else if(a==="nut"){S.nutDate=t.dataset.date;S.view="nutrition";render();window.scrollTo(0,0)}
   else if(a==="nprev"){S.nutDate=iso(addDays(parseIso(S.nutDate||iso(new Date())),-1));render()}
