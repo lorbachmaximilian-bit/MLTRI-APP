@@ -163,6 +163,11 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     confirm:async(contract,full_name,early,address)=>{const{data,error}=await sb.rpc("contract_confirm2",{contract,full_name,early:!!early,address});if(error)throw error;return data},
     invoices:async()=>{const{data,error}=await sb.rpc("invoices_mine");if(error)throw error;return data||[]}
   };
+  /* Virtuelle Strecke: Mitfahrer live. Nur Broadcast (Name, Strecke, Tempo, Avatar-Farben), nichts wird gespeichert. Zufalls-ID je Fahrt statt Konto-ID. */
+  window.triRide={join(onMsg){const id=Math.random().toString(36).slice(2,12);const ch=sb.channel("ride-world",{config:{broadcast:{self:false}}});
+    ch.on("broadcast",{event:"pos"},m=>onMsg(m.payload)).on("broadcast",{event:"bye"},m=>onMsg({...(m.payload||{}),bye:1})).subscribe();
+    return{send:p=>{if(ch.state==="joined")ch.send({type:"broadcast",event:"pos",payload:{...p,id}})},
+      leave:()=>{Promise.resolve(ch.state==="joined"&&ch.send({type:"broadcast",event:"bye",payload:{id}})).catch(()=>{}).finally(()=>sb.removeChannel(ch))}}}};
   /* Push-Benachrichtigungen (Web Push) */
   const VAPID="BJLgornbBNA-VwGSzLMIr2W50GXU0OTv1x5mRXINTEP11swpsNtYfOdP1R7LA7D2AYsGeLk13vw92M4eKCseA0M";
   const b64u=s=>{const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(b,c=>c.charCodeAt(0))};
@@ -210,7 +215,7 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     localStorage.setItem(AK,JSON.stringify(full));return full;
   }
   function run(app){document.open();document.write(app.html);document.close();
-    if(acting){delete window.triIntervals;delete window.triCoach.info;delete window.triClient;delete window.triPush; // Coach-Ansicht: Kopfleiste mit Name + zurück
+    if(acting){delete window.triIntervals;delete window.triCoach.info;delete window.triClient;delete window.triPush;delete window.triRide; // Coach-Ansicht: Kopfleiste mit Name + zurück
       const b=document.createElement("div");
       b.style.cssText="position:sticky;top:0;z-index:30;background:#c9a227;color:#00432A;font:600 14px Inter,system-ui,sans-serif;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.2)";
       b.innerHTML='<span>Ansicht: <b></b></span><button style="width:auto;margin:0;padding:6px 12px;border:0;border-radius:8px;background:#00432A;color:#fff;font:inherit">Zurück zu mir</button>';
