@@ -307,6 +307,19 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
 .cbadge{background:var(--gold);color:var(--green);border-radius:99px;padding:0 7px;font-size:.72rem;font-weight:700;margin-left:4px}
 .ctabs{overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}.ctabs button{flex:none}
 .seg.ci button{flex:1}
+.chat{display:flex;flex-direction:column;gap:8px;padding-bottom:90px}
+.msg{max-width:86%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;line-height:1.4}
+.msg .who{display:block;font-size:.68rem;font-weight:600;opacity:.75;margin-bottom:2px}
+.msg.u{align-self:flex-end;background:var(--green);color:#fff;border-bottom-right-radius:4px}
+.msg.a{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.a.ki{background:var(--gold-soft)}
+.chin{display:flex;align-items:center;gap:10px;text-align:left;width:100%}.chin .d{font-size:.78rem;color:var(--ink-soft)}
+.chat>.d{font-size:.74rem;color:var(--ink-soft)}
+#compose{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:19;background:var(--bg);border-top:1px solid var(--line);
+  padding:8px 10px;display:none;gap:8px;align-items:flex-end;max-width:760px;margin:0 auto}
+body.chatmode #compose{display:flex}
+#compose textarea{min-height:42px;max-height:140px;resize:none;flex:1}
+#compose .btn{padding:10px 14px}
 #printRoot{display:none}
 @media print{body>*:not(#printRoot){display:none!important}#printRoot{display:block!important;color:#000;background:#fff;font:12pt/1.4 Inter,system-ui,sans-serif;padding:0}}
 </style>
@@ -327,6 +340,7 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
   <button data-v="workouts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20V14h3v6M9 20V8h3v12M15 20v-9h3v9M21 20H2"/></svg>Bibliothek</button>
   <button data-v="nutrition"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21c-5 0-8-3.5-8-8 0-3 2-5.5 5-5.5 1.3 0 2.2.5 3 1 .8-.5 1.7-1 3-1 3 0 5 2.5 5 5.5 0 4.5-3 8-8 8z"/><path d="M12 8c0-2 1-4 3-5"/></svg>Ernährung</button>
   <button data-v="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h11l3 3v15H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Tagebuch</button>
+  <button data-v="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Chat</button>
   <button data-v="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profil</button>
 </nav>
 <div class="toast" id="toast"></div>
@@ -655,6 +669,8 @@ async function connect(){
   db.collection("morning").onSnapshot(q=>{S.morning=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("race").onSnapshot(q=>{S.races=new Map(q.docs.map(d=>[d.id,{...d.data(),id:d.id}]));render()},()=>{});
   db.collection("mcheck").onSnapshot(q=>{S.mcheck=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
+  db.collection("chat").onSnapshot(q=>{S.chat=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
+  db.collection("chatread").onSnapshot(q=>{S.chatread=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("wadj").onSnapshot(q=>{const d=q.docs.find(x=>x.id==="main");S.wadj=d?d.data():null;render()},()=>{});
   db.collection("feedback").onSnapshot(q=>{S.feedback=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.id.localeCompare(a.id));render()},()=>{});
 }
@@ -885,6 +901,7 @@ function render(){
   else if(S.view==="nutrition")m.innerHTML=renderNutrition();
   else if(S.view==="coach")m.innerHTML=renderCoach();
   else if(S.view==="race")m.innerHTML=renderRace();
+  else if(S.view==="chat")m.innerHTML=renderChat();
   else m.innerHTML=renderProfile();
 }
 function sportColor(sp){return "var(--"+(SPORTS[sp]?sp:"other")+")"}
@@ -2191,7 +2208,7 @@ async function loadCx(k){const X=cx(),t=window.triCoach;
 function need(k){const X=cx(),key=k==="inv"?"inv":k;if(X[key]===undefined){X[key]=null;loadCx(k);return false}return X[key]!==null}
 // ---- Klick- und Ablauf-Statistik (anonym, track.js / ui_stats) ----
 const UI_PAGES=[["coaching","Coaching-Seite"],["login","Login"],["app","App"]];
-const UI_SCREENS={plan:"Kalender",workouts:"Bibliothek",nutrition:"Ernährung",log:"Tagebuch",profile:"Profil",coach:"Coach",start:"Start",zustimmung:"Zustimmung"};
+const UI_SCREENS={plan:"Kalender",workouts:"Bibliothek",nutrition:"Ernährung",log:"Tagebuch",profile:"Profil",coach:"Coach",chat:"Chat",start:"Start",zustimmung:"Zustimmung"};
 const UI_NAMES={"hero:kostenlos-anmelden":"Oben: „Kostenlos anmelden“","formular:absenden":"Formular: „Kostenlos anmelden“ (Absenden)","#toReg":"Mit Einladungscode registrieren","#toLogin":"Ich habe schon ein Konto","#toBook":"Erstgespräch-Termin wählen","#wa":"Lieber per WhatsApp"};
 function uiPretty(el){if(UI_NAMES[el])return UI_NAMES[el];return String(el).replace(/^(plan|workouts|nutrition|log|profile|coach|start|zustimmung)\//,(m,v)=>(UI_SCREENS[v]||v)+" › ")
   .replace(/^sheet ([^/]*)\//,"Fenster „$1“ › ").replace(/nav:(\w+)/,(m,v)=>"Menü "+(UI_SCREENS[v]||v)).replace(/^(.*?)btn:/,"$1").replace(/link:/,"Link ").replace(/feld:/,"Feld ").replace(/open:/,"öffnet ")}
@@ -2897,6 +2914,87 @@ document.addEventListener("submit",async e=>{const f=e.target;
 const _render=render;render=function(){_render();const gl=document.getElementById("goalline");if(gl)gl.textContent=S.settings.goal||"";if(S.view==="profile"){bindProfile();bindAccount();bindStart();bindCoachSlots()}if(S.view==="coach"){bindAccount();bindCoachSlots()}if(window.triCoach&&window.triCoach.info&&S.coach===undefined&&!actingAs()){S.coach=null;loadCoach()}ensureCoachNav();
   if(S.view==="workouts"){const q=document.getElementById("libq");if(q){q.oninput=()=>{S.lib.q=q.value;clearTimeout(q._t);q._t=setTimeout(()=>{const pos=q.selectionStart;render();const n=document.getElementById("libq");n.focus();n.setSelectionRange(pos,pos)},250)}}
     const so=document.getElementById("libsort");if(so)so.onchange=()=>{S.lib.sort=so.value;render()}}};
+// ---------- Chat: Athlet ↔ Coach und Fragen an den KI-Coach ----------
+// Jede Nachricht ist ein eigenes Dokument im Konto des Athleten: chat/<id> = {id,thread:"coach"|"ki",from:"me"|"coach"|"ki",text,ts}
+// Gelesen: chatread/me = {coach:ts,ki:ts} (Athlet), chatread/coach = {ts} (Coach in der Athleten-Ansicht).
+// KI-Antworten schreibt die geplante Coach-Aufgabe (supabase/coach-chat/prompt.md), etwa stündlich von 7 bis 22 Uhr.
+const CH={thread:null,inbox:undefined,view:null};
+S.chat=new Map();S.chatread={};
+const chatAll=()=>[...(S.chat||new Map()).values()].filter(m=>m&&m.text&&m.ts).sort((a,b)=>a.ts.localeCompare(b.ts));
+const chatOf=t=>chatAll().filter(m=>(m.thread||"coach")===t);
+const chatHasCoach=()=>!!actingAs()||!!S.ccoach;
+function chatThread(){if(!chatHasCoach())return"ki";return CH.thread||"coach"}
+function chatReadMe(){return(S.chatread&&S.chatread.me)||{}}
+function chatUnread(t){const r=chatReadMe()[t]||"";return chatOf(t).filter(m=>m.from!=="me"&&m.ts>r).length}
+function chatUnreadAll(){if(actingAs())return 0;return chatUnread("ki")+(S.ccoach?chatUnread("coach"):0)}
+function chatMarkRead(){if(!S.db||S.view!=="chat"||document.hidden)return;if(!actingAs()&&window.triClient&&!CH.coachKnown)return;const t=chatThread(),list=chatOf(t);if(!list.length)return;const last=list[list.length-1].ts;
+  if(actingAs()){if(t!=="coach")return;const r=(S.chatread&&S.chatread.coach)||{};if((r.ts||"")>=last)return;const d={ts:last};S.chatread.coach=d;S.db.doc("chatread/coach").set(d).catch(()=>{});return}
+  const r=chatReadMe();if((r[t]||"")>=last)return;const d={...r,[t]:last};S.chatread.me=d;S.db.doc("chatread/me").set(d).catch(()=>{})}
+function chatWho(m){if(m.from==="ki")return"KI-Coach";if(m.from==="coach")return actingAs()?"Du (Coach)":esc((S.ccoach&&S.ccoach.name)||"Coach");return actingAs()?esc((actingAs()&&actingAs().name)||"Athlet"):"Du"}
+function chatTime(t){const x=new Date(t);if(isNaN(x))return"";const today=iso(new Date())===iso(x);return(today?"":fmtDate(x)+" ")+pad(x.getHours())+":"+pad(x.getMinutes())}
+function renderChat(){
+  let h="";
+  if(isCoach()){
+    const ib=CH.inbox;
+    h+=`<h3 class="sectiontitle" style="margin-top:4px">Nachrichten deiner Athleten</h3>`;
+    if(ib===undefined||ib===null)h+=`<div class="card"><div class="tag">Lade …</div></div>`;
+    else if(!ib.length)h+=`<div class="card"><div class="tag">Noch keine Athleten. Sobald jemand mit deinem Einladungscode registriert ist, erscheint er hier.</div></div>`;
+    else h+=`<div class="list">${ib.map(r=>`<button class="card chin" type="button" data-chatclient="${esc(r.id)}"><div style="flex:1;min-width:0"><b>${esc(r.name||"Athlet")}</b>
+      <div class="d">${r.last_text?`${r.last_from==="me"?"":r.last_from==="ki"?"KI-Coach: ":"Du: "}${esc(fbShort(r.last_text))}`:"Noch keine Nachrichten"}</div></div>
+      <div style="text-align:right;flex:none"><div class="d">${r.last_ts?chatTime(r.last_ts):""}</div>${r.unread?`<span class="cbadge">${r.unread}</span>`:""}</div></button>`).join("")}</div>`;
+    h+=`<h3 class="sectiontitle">Dein KI-Coach</h3>`}
+  const t=chatThread();
+  if(chatHasCoach()&&!isCoach()){const n=k=>{const u=chatUnread(k);return!actingAs()&&u?` <span class="cbadge">${u}</span>`:""};
+    h+=`<div class="seg" style="margin-bottom:10px"><button type="button" data-chatt="coach" class="${t==="coach"?"on":""}">${actingAs()?"Coach-Chat":"Coach"}${n("coach")}</button><button type="button" data-chatt="ki" class="${t==="ki"?"on":""}">KI-Coach${n("ki")}</button></div>`}
+  const list=chatOf(t);
+  const intro=t==="ki"
+    ?(actingAs()?"Hier siehst du, was dein Athlet den KI-Coach gefragt hat. Antworten kannst du im Coach-Chat."
+      :"Frag den KI-Coach alles zu Training, Plan, Ernährung oder Technik. Er kennt deinen Plan, dein Tagebuch und deine Werte und antwortet meist innerhalb einer Stunde (7 bis 22 Uhr). Planänderungen schlägt er nur vor.")
+    :(actingAs()?"Direkter Chat mit deinem Athleten. Hat er Benachrichtigungen an, kommt deine Nachricht sofort aufs Handy.":"Direkter Draht zu deinem Coach. Für schnelle Fragen zu Training, Terminen oder wenn etwas zwickt.");
+  h+=`<div class="chat">${list.length?"":`<div class="empty" style="margin:6px 0">${intro}</div>`}${list.map(m=>{const mine=actingAs()?m.from==="coach":m.from==="me";
+    return`<div class="msg ${mine?"u":"a"}${m.from==="ki"?" ki":""}"><span class="who">${chatWho(m)} · ${chatTime(m.ts)}</span>${esc(m.text)}</div>`}).join("")}
+    ${chatSeenHtml(list,t)}
+    ${list.length&&list[list.length-1].from==="me"&&t==="ki"&&!actingAs()?`<div class="d" style="align-self:flex-start">Der KI-Coach antwortet bei der nächsten Runde (etwa stündlich, 7 bis 22 Uhr).</div>`:""}
+    ${list.length?`<div class="d" style="text-align:center;margin-top:4px">${intro}</div>`:""}</div>`;
+  return h}
+function chatSeenHtml(list,t){if(t!=="coach"||!list.length)return"";const last=list[list.length-1],me=actingAs()?"coach":"me";if(last.from!==me)return"";
+  const r=actingAs()?(chatReadMe().coach||""):(((S.chatread&&S.chatread.coach)||{}).ts||"");
+  return r>=last.ts?`<div class="d" style="align-self:flex-end">Gelesen</div>`:""}
+function chatCompose(){let c=document.getElementById("compose");
+  if(!c){c=document.createElement("div");c.id="compose";
+    c.innerHTML=`<textarea id="chattext" rows="1" placeholder="Nachricht …"></textarea><button class="btn" type="button" id="chatsend">Senden</button>`;
+    document.body.appendChild(c);
+    const ta=c.querySelector("#chattext");
+    ta.oninput=()=>{ta.style.height="auto";ta.style.height=Math.min(140,ta.scrollHeight)+"px"};
+    c.querySelector("#chatsend").onclick=chatSend}
+  const ro=chatThread()==="ki"&&actingAs();
+  const on=S.view==="chat"&&!!S.db&&!ro;
+  document.body.classList.toggle("chatmode",on);
+  const ta=c.querySelector("#chattext");if(on)ta.placeholder=chatThread()==="ki"?"Frage an den KI-Coach …":actingAs()?"Nachricht an deinen Athleten …":"Nachricht an deinen Coach …"}
+async function chatSend(){const ta=document.getElementById("chattext");const text=(ta.value||"").trim();if(!text||!S.db)return;
+  if(text.length>4000){toast("Bitte kürzer fassen");return}
+  const t=chatThread(),m={id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),thread:t,from:actingAs()?"coach":"me",text,ts:new Date().toISOString()};
+  S.chat.set(m.id,m);ta.value="";ta.style.height="auto";render();chatScroll(true);
+  try{await S.db.doc("chat/"+m.id).set(m)}catch(_){toast("Senden fehlgeschlagen")}}
+function chatScroll(force){if(S.view!=="chat")return;const near=force||window.innerHeight+window.scrollY>=document.body.scrollHeight-160||!CH.scrolled;
+  if(near){CH.scrolled=true;requestAnimationFrame(()=>window.scrollTo(0,document.body.scrollHeight))}}
+async function chatLoadInbox(){if(!isCoach()||!window.triCoach.chatInbox)return;CH.inbox=CH.inbox||null;
+  try{CH.inbox=await window.triCoach.chatInbox()}catch(e){CH.inbox=[]}if(S.view==="chat")render()}
+function chatNavDot(){const b=document.querySelector('#nav button[data-v="chat"]');if(!b)return;
+  const n=chatUnreadAll()+(isCoach()&&CH.inbox?CH.inbox.reduce((a,r)=>a+(r.unread||0),0):0);let d=b.querySelector(".nd");
+  if(n&&!d){d=document.createElement("i");d.className="nd";b.appendChild(d)}else if(!n&&d)d.remove()}
+function chatAfterRender(){
+  chatCompose();chatNavDot();
+  if(window.triClient&&!actingAs()&&!CH.coachLoading){CH.coachLoading=true;window.triClient.coach().then(c=>{S.ccoach=c||null;CH.coachKnown=true;render()}).catch(()=>{S.ccoach=null;CH.coachKnown=true;render()})}
+  if(S.view!=="chat"){CH.scrolled=false;CH.view=S.view;return}
+  if(CH.view!=="chat"){CH.view="chat";if(isCoach()&&CH.inbox)chatLoadInbox()}
+  if(isCoach()&&CH.inbox===undefined)chatLoadInbox();
+  document.querySelectorAll("[data-chatt]").forEach(b=>b.onclick=()=>{CH.thread=b.dataset.chatt;CH.scrolled=false;render()});
+  document.querySelectorAll("[data-chatclient]").forEach(b=>b.onclick=()=>{try{sessionStorage.setItem("trisys:view","chat")}catch(_){};window.triCoach.view(b.dataset.chatclient)});
+  chatMarkRead();chatScroll(false)}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.view==="chat"){chatMarkRead();if(isCoach())chatLoadInbox()}});
+try{const v=sessionStorage.getItem("trisys:view");if(v){sessionStorage.removeItem("trisys:view");S.view=v}}catch(_){}
+const _renderChat=render;render=function(){_renderChat();chatAfterRender()};
 render();connect();
 })();
 </script>
