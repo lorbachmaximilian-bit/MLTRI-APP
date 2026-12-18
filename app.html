@@ -554,6 +554,10 @@ function finishRide(){
   const kj=pw.reduce((x,y)=>x+y,0)/1000;const w=R.w,date=R.date,sid=R.sessionId;
   const pre={id:sid?"l"+sid:"l"+uid(),date,sport:"bike",title:w.name,dur:Math.round(R.el/60),kcal:Math.round(kj)||"",avgW:avgW?Math.round(avgW):"",np:np?Math.round(np):"",hr:hr?Math.round(hr):"",
     sessionId:sid,note:`In der App gefahren${R.off?` (Intensität ${R.off>0?"+":""}${R.off} %)`:""}${cad?` · Ø Kadenz ${Math.round(cad)}`:""}${kj?` · ${Math.round(kj)} kJ`:""}.`};
+  const tk=w.testKind||testKindOf(date,sid);
+  if(tk==="ftp20"||tk==="ramp"){const b20=Math.round(bestAvg(pw,1200)),b60=Math.round(bestAvg(pw,60));pre.test={k:tk,...(b20?{best20:b20}:{}),...(b60?{best60:b60}:{})};
+    const r=tk==="ftp20"?(b20?`bestes 20-min-Stück Ø ${b20} W → FTP ${Math.round(b20*.95)} W`:""):(b60?`beste Minute ${b60} W → FTP ${Math.round(b60*.75)} W`:"");
+    if(r)pre.note+=` Test: ${r}. Übernehmen im Profil unter Leistungstest.`}
   if(sid){const doc=clone(dayDoc(date));const ss=(doc.sessions||[]).find(x=>x.id===sid);if(ss&&!ss.done){ss.done=true;saveDay(date,doc)}}
   stopRide();const ex=S.log.find(e=>e.id===pre.id);logSheet(ex?{...ex,...pre}:pre,true)}
 
@@ -994,7 +998,6 @@ function renderProfile(){
     const pts=hist.map(x=>[((parseIso(x.date).getTime()-t0)/((t1-t0)||1))*(W-40)+20,H-20-(x.ftp-mn)/(mx-mn)*(H-40)]);
     chart=`<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:120px"><polyline points="${pts.map(p=>p.join(",")).join(" ")}" fill="none" stroke="var(--bike)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
       ${pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="var(--gold)"><title>${hist[i].date}: ${hist[i].ftp} W</title></circle>`).join("")}</svg>`}
-  const z=[["Z1 Regeneration",0,55],["Z2 Grundlage",56,75],["Z3 Tempo",76,87],["Sweet Spot",88,94],["Z4 Schwelle",95,105],["Z5 VO2max",106,120]];
   return `${renderStart()}<h2 style="font-size:1.05rem;margin-bottom:10px">Profil &amp; Zonen</h2>
   <form class="card" id="pform">
     <label>Mein Ziel (steht oben unter dem Namen)</label><input name="goal" maxlength="80" placeholder="z. B. 70.3 unter 4 h · 20.06.2027" value="${esc(s.goal||"")}">
@@ -1007,9 +1010,10 @@ function renderProfile(){
     <div class="btns"><button class="btn" type="submit">Speichern</button></div>
     <p class="tag" style="margin:10px 0 0">Wattziele in allen Rad-Workouts hängen an der FTP. Eine neue FTP rechnet alles automatisch um und landet im Verlauf.</p>
   </form>
-  <div class="card" style="margin-top:10px"><div class="row between"><span><b>Leistungstest</b><br><span class="tag">FTP, Lauf-Schwelle oder Schwimm-CSS testen und Zonen aktualisieren</span></span><button class="btn sm" type="button" data-cx="tests">Starten</button></div></div>
-  <h3 class="sectiontitle">Radzonen bei ${s.ftp} W · Laufschwelle ${pace(s.runThr)}/km</h3>
-  <div class="card"><div class="list">${z.map(([n,a,b],i)=>`<div class="row between"><span class="row"><i style="width:12px;height:12px;border-radius:3px;background:var(--z${i+1})"></i>${n}</span><span class="num">${wattsOf(a)}–${wattsOf(b)} W</span></div>`).join("")}</div></div>
+  ${(()=>{const pend=pendingTests(),due=["bike","run","swim"].filter(testDue).map(x=>SPORTS[x]);
+    return `<div class="card" style="margin-top:10px${pend.length?";border-color:var(--gold)":""}"><div class="row between"><span><b>${pend.length?"Testergebnis bereit":"Leistungstest"}</b><br><span class="tag">${pend.length?`${esc(TESTS[pend[0].k].t)} vom ${fmtDate(parseIso(pend[0].e.date))} auswerten und Zonen aktualisieren`:"Geführt: FTP, Laufschwelle oder Schwimm-CSS testen, Zonen aktualisieren sich danach"}${!pend.length&&due.length?` · fällig: ${due.join(", ")}`:""}</span></span><button class="btn sm${pend.length?" gold":""}" type="button" data-cx="tests">${pend.length?"Auswerten":"Starten"}</button></div></div>`})()}
+  ${[["bike",`Radzonen bei FTP ${s.ftp} W`],["run",`Laufzonen bei Schwelle ${pace(s.runThr)}/km`],["swim",`Schwimmzonen bei CSS ${s.css||"1:40 (Annahme)"}/100 m`]].map(([sp,t])=>`<h3 class="sectiontitle">${t}</h3>
+  <div class="card"><div class="list">${zoneRows(sp,s).map(([n,v],i)=>`<div class="row between"><span class="row"><i style="width:12px;height:12px;border-radius:3px;background:var(--z${i+1})"></i>${esc(n)}</span><span class="num">${esc(v)}${zoneUnit(sp)}</span></div>`).join("")}</div></div>`).join("")}
   <h3 class="sectiontitle">FTP-Verlauf</h3>
   <div class="card">${chart||'<div class="tag">Ab zwei Werten erscheint hier der Verlauf.</div>'}
   ${hist.length?`<div class="list" style="margin-top:8px">${hist.slice().reverse().map(x=>`<div class="row between"><span class="num">${fmtDate(parseIso(x.date))}${parseIso(x.date).getFullYear()}</span><b class="num">${x.ftp} W · ${(x.ftp/s.weight).toFixed(2)} W/kg</b></div>`).join("")}</div>`:""}</div>${renderAccount()}`}
@@ -1122,6 +1126,7 @@ function sessionSheet(date,id,opt){
   if(w){h+=profileSvg(w,true)+stepListHtml(w)}
   const le=logFor(date,id);
   h+=`<div class="btns"><button class="btn${s.done?" ghost":""}" data-a="done">${s.done?"Als offen markieren":"Erledigt + Tagebuch"}</button>
+    ${(s.testKind||(w&&w.testKind))&&TESTS[s.testKind||w.testKind]?`<button class="btn gold" data-a="test">${le?"Testergebnis auswerten":"Testanleitung"}</button>`:""}
     ${w&&w.sport==="bike"&&!s.done?`<button class="btn" data-a="ride">▶ In der App fahren</button>`:""}
     ${w&&(w.sport==="bike"||w.sport==="run")?`<button class="btn gold" data-a="export">${w.sport==="bike"?"Export Garmin/Zwift":"Export Garmin"}</button>`:""}
     ${s.sport!=="other"||w?`<button class="btn ghost" data-a="wk">${w?"Workout ändern":"Workout bauen"}</button>`:""}
@@ -1133,6 +1138,9 @@ function sessionSheet(date,id,opt){
     el.querySelector('[data-a="done"]').onclick=()=>{toggleDone(date,id,true)};
     const ex=el.querySelector('[data-a="export"]');if(ex)ex.onclick=()=>exportWorkout(w);
     const rd=el.querySelector('[data-a="ride"]');if(rd)rd.onclick=()=>startRide(w,date,id);
+    {const tb=el.querySelector('[data-a="test"]');if(tb)tb.onclick=()=>{const k=s.testKind||w.testKind;
+      if(!le)return testSheet({k,step:1});const used=(S.settings.tests||[]).some(x=>x.logId===le.id);const a=TESTS[k].auto(le);
+      testSheet({k,step:2,v:a||{},logId:used?"":le.id})}}
     el.querySelector('[data-a="edit"]').onclick=()=>editSessionSheet(date,s);
     {const wk=el.querySelector('[data-a="wk"]');if(wk)wk.onclick=()=>sessionWorkoutSheet(date,s)}
     const al=el.querySelector('[data-a="editlog"]');if(al)al.onclick=()=>{const e=logFor(date,id);if(e)logSheet(e,false)};
@@ -2125,50 +2133,152 @@ async function archiveExport(){const t=window.triCoach;toast("Export wird erstel
     download(`ML-Tri-Archiv-${iso(new Date())}.json`,JSON.stringify(o,null,1),"application/json");
     download(`Rechnungen-alle-${iso(new Date())}.csv`,invoicesCsv(inv),"text/csv")}catch(e){toast("Export fehlgeschlagen")}}
 
-// ---- Leistungstests ----
+// ---- Leistungstests: geführter Testassistent (wählen → vorbereiten/einplanen → Ergebnis, auch automatisch erkannt → neue Zonen) ----
 const parseMS=s=>{const m=String(s||"").trim().match(/^(\d+):(\d{1,2})$/);return m?(+m[1]*60+ +m[2]):(+String(s).replace(",",".")||0)*60};
 const tfmtMS=sec=>`${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,"0")}`;
+const TEST_DUE_DAYS=56;
+// Zonen je Sportart, damit Assistent und Profil dieselben Grenzen zeigen
+const BIKE_Z=[["Z1 Regeneration",0,55],["Z2 Grundlage",56,75],["Z3 Tempo",76,87],["Sweet Spot",88,94],["Z4 Schwelle",95,105],["Z5 VO2max",106,120]];
+const RUN_Z=[["Z1 Regeneration",0,78],["Z2 Grundlage",78,88],["Z3 Tempo",88,95],["Z4 Schwelle",95,102],["Z5 VO2max",102,110]];
+const SWIM_Z=[["Z1 Locker",16,25],["Z2 Grundlage",11,16],["Z3 Tempo",6,10],["Z4 Schwelle nah",2,5],["Z5 CSS",-2,1],["Z6 Sprint",-8,-3]];
+function zoneRows(sport,s){
+  if(sport==="bike")return BIKE_Z.map(([n,a,b])=>[n,`${Math.round(a/100*s.ftp)}–${Math.round(b/100*s.ftp)} W`]);
+  if(sport==="run")return RUN_Z.map(([n,a,b],i)=>[n,i===0?`langsamer als ${pace(s.runThr*b/100)}`:`${pace(s.runThr*a/100)}–${pace(s.runThr*b/100)}`]);
+  const c=parseMS(s.css)||100;return SWIM_Z.map(([n,a,b],i)=>[n,i===0?`langsamer als ${fmtP100(c+a)}`:i===SWIM_Z.length-1?`schneller als ${fmtP100(c+b+1)}`:`${fmtP100(c+a)}–${fmtP100(c+b)}`])}
+function zoneUnit(sport){return sport==="bike"?"":sport==="run"?" /km":" /100 m"}
+const bestAvg=(arr,win)=>{if(arr.length<win)return 0;let s=0,m=0;for(let i=0;i<arr.length;i++){s+=arr[i];if(i>=win)s-=arr[i-win];if(i>=win-1&&s>m)m=s}return m/win};
+const lapsOfLog=e=>(e&&e.laps||[]).filter(l=>l&&l.t>0&&l.type!=="rest");
 const TESTS={
-  ftp20:{t:"FTP-Test 20 Minuten (Rad)",how:"15 min einfahren, 5 min hart (Vorermüdung), 10 min locker, dann 20 min so gleichmäßig und hart wie möglich. Am besten auf der Rolle.",in:[["avg","Ø-Leistung der 20 min (W)"]],
-    calc:v=>v.avg?{ftp:Math.round(v.avg*.95)}:null,show:r=>`FTP <b>${r.ftp} W</b>`},
-  ramp:{t:"Rampentest (Rad)",how:"Ab 100 W jede Minute +20 W bis zum Abbruch. Kürzer als der 20-min-Test, schätzt die FTP etwas ungenauer.",in:[["best","Beste 1-Minuten-Leistung (W)"]],
-    calc:v=>v.best?{ftp:Math.round(v.best*.75)}:null,show:r=>`FTP <b>${r.ftp} W</b>`},
-  run30:{t:"Lauf-Schwellentest 30 Minuten",how:"15 min einlaufen, dann 30 min so schnell wie gleichmäßig möglich (allein, flach). Gewertet wird die Strecke der letzten 20 Minuten.",in:[["km","Strecke der letzten 20 min (km)"]],
-    calc:v=>v.km?{runThr:Math.round(v.km*3*10)/10,runEasy:Math.round(v.km*3*.8*10)/10}:null,show:r=>`Laufschwelle <b>${pace(r.runThr)}/km</b> (${r.runThr} km/h) · Grundtempo ${pace(r.runEasy)}/km`},
-  css:{t:"CSS-Test Schwimmen (400 m / 200 m)",how:"Gut einschwimmen, dann 400 m all-out, 5–10 min locker, dann 200 m all-out. Zeiten als Minuten:Sekunden eintragen.",in:[["t400","Zeit 400 m (z. B. 7:20)","text"],["t200","Zeit 200 m (z. B. 3:25)","text"]],
-    calc:v=>{const a=parseMS(v.t400),b=parseMS(v.t200);return a>b&&b>0?{css:tfmtMS((a-b)/2)}:null},show:r=>`CSS <b>${r.css} min/100 m</b>`}};
-function testSheet(){
-  const hist=(S.settings.tests||[]).slice().reverse().slice(0,8);
-  openSheet(`<h2>Leistungstest</h2><p class="tag">Test machen, Ergebnis eintragen, übernehmen. Zonen und Wattziele rechnen sich automatisch neu.</p>
-    <label>Test</label><select id="tsel">${Object.entries(TESTS).map(([k,x])=>`<option value="${k}">${x.t}</option>`).join("")}</select>
-    <div id="tbody"></div>
-    ${hist.length?`<h3 class="sectiontitle">Bisherige Tests</h3><div class="list">${hist.map(x=>`<div class="row between"><span class="num">${esc(fmtDate(parseIso(x.date)))}${parseIso(x.date).getFullYear()}</span><span>${esc((TESTS[x.type]||{}).t||x.type)}: <b>${esc(x.label)}</b></span></div>`).join("")}</div>`:""}`,el=>{
-    const sel=el.querySelector("#tsel"),body=el.querySelector("#tbody");
-    const draw=()=>{const T=TESTS[sel.value];
-      body.innerHTML=`<p style="font-size:.9rem">${T.how}</p>${T.in.map(([k,l,ty])=>`<label>${l}</label><input data-tin="${k}" ${ty==="text"?'inputmode="numeric"':'type="number" inputmode="decimal" step="0.01"'}>`).join("")}
-        <div class="card" style="margin-top:10px" id="tres"><span class="tag">Ergebnis erscheint nach der Eingabe.</span></div>
-        <div class="btns"><button class="btn" type="button" id="tapply" disabled>Übernehmen</button>${sel.value==="ftp20"||sel.value==="run30"||sel.value==="css"?`<button class="btn ghost" type="button" id="twk">Als Workout speichern</button>`:""}</div>`;
-      let res=null;const v={};
-      body.querySelectorAll("[data-tin]").forEach(i=>i.oninput=()=>{body.querySelectorAll("[data-tin]").forEach(x=>v[x.dataset.tin]=x.type==="number"?+x.value:x.value);res=T.calc(v);
-        body.querySelector("#tres").innerHTML=res?T.show(res):`<span class="tag">Ergebnis erscheint nach der Eingabe.</span>`;body.querySelector("#tapply").disabled=!res});
-      body.querySelector("#tapply").onclick=()=>{if(!res)return;const n=clone(S.settings),today=iso(new Date());
-        if(res.ftp){n.ftpHistory=(n.ftpHistory||[]).filter(x=>x.date!==today);n.ftpHistory.push({date:today,ftp:res.ftp});n.ftp=res.ftp}
-        if(res.runThr){n.runThr=res.runThr;n.runEasy=res.runEasy}if(res.css)n.css=res.css;
-        n.tests=(n.tests||[]).concat([{date:today,type:sel.value,input:{...v},result:res,label:body.querySelector("#tres").textContent}]);
-        saveSettings(n);toast("Übernommen, Zonen sind aktualisiert");closeSheet()};
-      const wb=body.querySelector("#twk");if(wb)wb.onclick=()=>{saveWorkout(testWorkout(sel.value));toast("In deiner Bibliothek gespeichert")}};
-    sel.onchange=draw;draw()})}
+  ftp20:{t:"FTP-Test 20 Minuten",sport:"bike",min:60,short:"Der Klassiker. Am genauesten, aber hart.",
+    prep:["Zwei Tage vorher nichts Hartes","Rolle mit Leistungsmessung verbunden (oder Powermeter draußen)","Ventilator, Flasche, Handtuch","2–3 h vorher kohlenhydratreich essen"],
+    how:["15 min einfahren mit 3 × 1 min hoher Trittfrequenz","5 min hart (Vorermüdung), dann 10 min locker","20 min so gleichmäßig und hart wie möglich. Lieber vorsichtig starten und in den letzten 5 min steigern","10 min ausfahren"],
+    in:[["avg","Ø-Leistung der 20 min (W)"]],calc:v=>v.avg>50?{ftp:Math.round(v.avg*.95)}:null,show:r=>`FTP <b>${r.ftp} W</b>`,
+    auto:e=>{if(e.test&&e.test.best20)return{avg:e.test.best20,src:"Bestes 20-min-Stück aus deiner Fahrt"};
+      const l=lapsOfLog(e).filter(l=>l.t>=1140&&l.t<=1260&&l.w).sort((a,b)=>b.w-a.w)[0];return l?{avg:l.w,src:"20-min-Runde"}:null}},
+  ramp:{t:"Rampentest",sport:"bike",min:35,short:"Kurz, ohne langes Leiden. Etwas ungenauer.",
+    prep:["Ausgeruht, kein hartes Training am Vortag","Rolle mit ERG (die App steuert die Rampe)","Ventilator und Flasche"],
+    how:["10 min locker einfahren","Ab 100 W jede Minute +20 W","Fahren bis nichts mehr geht, die Trittfrequenz bricht ein → Ende","5–10 min ausfahren"],
+    in:[["best","Beste 1-Minuten-Leistung (W)"]],calc:v=>v.best>80?{ftp:Math.round(v.best*.75)}:null,show:r=>`FTP <b>${r.ftp} W</b>`,
+    auto:e=>{if(e.test&&e.test.best60)return{best:e.test.best60,src:"Beste Minute aus deiner Fahrt"};
+      const l=lapsOfLog(e).filter(l=>l.t>=50&&l.t<=70&&l.w).sort((a,b)=>b.w-a.w)[0];return l?{best:l.w,src:"Stärkste 1-min-Runde"}:null}},
+  run30:{t:"Lauf-Schwellentest 30 min",sport:"run",min:55,short:"30 min gleichmäßig hart, gewertet die letzten 20.",
+    prep:["Zwei Tage vorher nichts Hartes","Flache Strecke oder Bahn, allein laufen","Uhr mit GPS, Runde nach 10 min drücken (macht das Workout automatisch)"],
+    how:["15 min einlaufen, 3 kurze Steigerungen","30 min so schnell, wie du es gleichmäßig durchhältst","Gewertet wird die Strecke der letzten 20 Minuten","10 min auslaufen"],
+    in:[["km","Strecke der letzten 20 min (km)"]],calc:v=>v.km>1?{runThr:Math.round(v.km*3*10)/10,runEasy:Math.round(v.km*3*.8*10)/10}:null,
+    show:r=>`Laufschwelle <b>${pace(r.runThr)}/km</b> (${r.runThr} km/h) · Grundtempo ${pace(r.runEasy)}/km`,
+    auto:e=>{const L=lapsOfLog(e);const l=L.filter(l=>l.t>=1140&&l.t<=1260&&l.dist).sort((a,b)=>b.dist/b.t-a.dist/a.t)[0];
+      if(l)return{km:Math.round(l.dist/l.t*1200)/1000,src:"20-min-Runde"};
+      const f=L.filter(l=>l.t>=1700&&l.t<=1900&&l.dist)[0];return f?{km:Math.round(f.dist/f.t*1200)/1000,src:"30-min-Runde (auf 20 min umgerechnet)"}:null}},
+  run5k:{t:"5-km-Lauftest",sport:"run",min:45,short:"5 km auf Zeit, gut mit einem Volkslauf kombinierbar.",
+    prep:["Zwei Tage vorher nichts Hartes","Flache, vermessene Strecke, Bahn oder Wettkampf"],
+    how:["15 min einlaufen, 3 Steigerungen","5 km so schnell wie möglich, gleichmäßig einteilen","10 min auslaufen"],
+    in:[["t5","Zeit für 5 km (z. B. 22:30)","text"]],
+    calc:v=>{const t=parseMS(v.t5);if(t<720||t>3600)return null;const k=Math.round(5/(t/3600)*.94*10)/10;return{runThr:k,runEasy:Math.round(k*.8*10)/10}},
+    show:r=>`Laufschwelle <b>${pace(r.runThr)}/km</b> (${r.runThr} km/h) · Grundtempo ${pace(r.runEasy)}/km`,
+    auto:e=>{const l=lapsOfLog(e).filter(l=>l.dist>=4900&&l.dist<=5150).sort((a,b)=>a.t/a.dist-b.t/b.dist)[0];return l?{t5:tfmtMS(l.t/l.dist*5000),src:"5-km-Abschnitt"}:null}},
+  css:{t:"CSS-Test Schwimmen 400/200",sport:"swim",min:45,short:"Zwei Zeitläufe, daraus die Schwellenpace pro 100 m.",
+    prep:["Ausgeruht, nicht nach hartem Training","Uhr auf Beckenlänge eingestellt oder Hallenuhr im Blick","Ohne Material schwimmen"],
+    how:["400 m einschwimmen, 4 × 50 m steigernd","400 m all-out, Zeit merken","5–10 min locker","200 m all-out, Zeit merken","Ausschwimmen"],
+    in:[["t400","Zeit 400 m (z. B. 7:20)","text"],["t200","Zeit 200 m (z. B. 3:25)","text"]],
+    calc:v=>{const a=parseMS(v.t400),b=parseMS(v.t200);return a>b&&b>0&&a<b*2.6?{css:tfmtMS((a-b)/2)}:null},show:r=>`CSS <b>${r.css} min/100 m</b>`,
+    auto:e=>{const L=lapsOfLog(e),f=d=>L.filter(l=>Math.abs((l.dist||0)-d)<=10).sort((a,b)=>a.t-b.t)[0];const a=f(400),b=f(200);
+      return a&&b?{t400:tfmtMS(a.t),t200:tfmtMS(b.t),src:"400-m- und 200-m-Runde"}:null}}};
+const testKindOf=(date,sid)=>{if(!sid)return"";const s=(dayDoc(date).sessions||[]).find(x=>x.id===sid);if(!s)return"";if(s.testKind)return s.testKind;const w=s.workoutId&&S.workouts.get(s.workoutId);return w&&w.testKind||""};
+function lastTest(sport){return (S.settings.tests||[]).filter(x=>(TESTS[x.type]||{}).sport===sport).sort((a,b)=>b.date.localeCompare(a.date))[0]}
+function testDue(sport){const l=lastTest(sport);return !l||(Date.now()-parseIso(l.date).getTime())/864e5>TEST_DUE_DAYS}
+// Erledigte Test-Einheiten der letzten 3 Wochen, deren Ergebnis noch nicht übernommen ist
+function pendingTests(){const since=iso(new Date(Date.now()-21*864e5)),used=new Set((S.settings.tests||[]).map(x=>x.logId).filter(Boolean));
+  return S.log.filter(e=>e.date>=since&&!used.has(e.id)).map(e=>{const k=(e.test&&e.test.k)||testKindOf(e.date,e.sessionId);if(!k||!TESTS[k])return null;const a=TESTS[k].auto(e);return{e,k,a}}).filter(Boolean)}
+function testCandidates(k){const T=TESTS[k],since=iso(new Date(Date.now()-21*864e5)),used=new Set((S.settings.tests||[]).map(x=>x.logId).filter(Boolean));
+  return S.log.filter(e=>e.date>=since&&e.sport===T.sport&&!used.has(e.id)).map(e=>({e,a:T.auto(e),mine:((e.test&&e.test.k)||testKindOf(e.date,e.sessionId))===k}))
+    .filter(x=>x.a).sort((a,b)=>(b.mine-a.mine)||b.e.date.localeCompare(a.e.date)).slice(0,3)}
+async function planTest(k,date){const w=testWorkout(k);w.id="wtest-"+k;w.testKind=k;await saveWorkout(w);
+  const doc=clone(dayDoc(date)),T=TESTS[k],id=uid();
+  doc.sessions.push({id,sport:T.sport,title:w.name,time:"",dur:T.min,kcal:0,key:true,desc:"Leistungstest. Danach öffnet die App den Testassistenten mit deinem Ergebnis.",workoutId:w.id,testKind:k,done:false});
+  await saveDay(date,doc);return{w,id}}
+function applyTest(k,res,v,logId){const n=clone(S.settings),today=iso(new Date());
+  if(res.ftp){n.ftpHistory=(n.ftpHistory||[]).filter(x=>x.date!==today);n.ftpHistory.push({date:today,ftp:res.ftp});n.ftp=res.ftp}
+  if(res.runThr){n.runThr=res.runThr;n.runEasy=res.runEasy}if(res.css)n.css=res.css;
+  const label=TESTS[k].show(res).replace(/<[^>]+>/g,"");
+  n.tests=(n.tests||[]).concat([{date:today,type:k,input:{...v},result:res,label,...(logId?{logId}:{})}]);saveSettings(n)}
+// Laufziele sind absolute km/h: geplante Lauf-Workouts ab heute auf die neue Schwelle umrechnen
+function planRunWorkouts(){const t=iso(new Date()),ids=new Set();
+  S.plan.forEach((d,date)=>{if(date<t)return;(d.sessions||[]).forEach(x=>{if(x.done||!x.workoutId)return;const w=S.workouts.get(x.workoutId);if(w&&w.sport==="run"&&!w.testKind)ids.add(w.id)})});
+  return [...ids].map(id=>S.workouts.get(id))}
+function rescaleRun(w,f){const r=v=>v?Math.round(+v*f*10)/10:v;const walk=a=>(a||[]).map(x=>x.kind==="repeat"?{...x,steps:walk(x.steps)}:{...x,lo:r(x.lo),hi:r(x.hi)});return{...w,steps:walk(w.steps)}}
+function testSheet(start){
+  const st={k:start&&start.k||"",step:start&&start.k?(start.step||1):0,v:{},res:null,logId:start&&start.logId||""};
+  if(start&&start.v){st.v={...start.v};delete st.v.src}
+  const hist=()=>(S.settings.tests||[]).slice().reverse().slice(0,8);
+  const steps=["Test","Vorbereiten","Ergebnis","Zonen"];
+  openSheet(`<div id="tw"></div>`,el=>{const root=el.querySelector("#tw");
+    const go=(p)=>{Object.assign(st,p);draw();el.scrollTop=0};
+    const draw=()=>{const T=TESTS[st.k];
+      let h=`<h2>Leistungstest${T?` · ${esc(T.t)}`:""}</h2><div class="row" style="gap:6px;margin:4px 0 12px;flex-wrap:wrap">${steps.map((x,i)=>`<span class="tag" style="padding:3px 8px;border-radius:999px;border:1px solid var(--line);${i===st.step?"background:var(--ink);color:var(--bg);border-color:var(--ink)":i<st.step?"opacity:.6":""}">${i+1} ${x}</span>`).join("")}</div>`;
+      if(st.step===0){
+        const pend=pendingTests();
+        if(pend.length)h+=pend.map(p=>`<div class="card" style="margin-bottom:8px;border-color:var(--gold)"><div class="row between"><span><b>Testergebnis bereit</b><br><span class="tag">${esc(TESTS[p.k].t)} vom ${esc(fmtDate(parseIso(p.e.date)))}${p.a?"":" · Werte bitte eintragen"}</span></span><button class="btn sm gold" type="button" data-tpend="${esc(p.e.id)}">Auswerten</button></div></div>`).join("");
+        h+=`<p class="tag">Alle 6–8 Wochen testen hält deine Zonen aktuell. Welche Disziplin?</p>`;
+        ["bike","run","swim"].forEach(sp=>{const l=lastTest(sp);
+          h+=`<h3 class="sectiontitle">${SPORTS[sp]} <span class="tag" style="font-weight:400">${l?`zuletzt ${fmtDate(parseIso(l.date))}${parseIso(l.date).getFullYear()}`:"noch kein Test"}${testDue(sp)?" · fällig":""}</span></h3>`;
+          Object.entries(TESTS).filter(([,x])=>x.sport===sp).forEach(([k,x])=>{h+=`<button type="button" class="card" data-tk="${k}" style="display:block;width:100%;text-align:left;margin-bottom:6px;cursor:pointer"><div class="row between"><b>${esc(x.t)}</b><span class="tag">ca. ${x.min} min</span></div><div class="tag">${esc(x.short)}</div></button>`})});
+        const H=hist();if(H.length)h+=`<h3 class="sectiontitle">Bisherige Tests</h3><div class="list">${H.map(x=>`<div class="row between"><span class="num">${esc(fmtDate(parseIso(x.date)))}${parseIso(x.date).getFullYear()}</span><span>${esc((TESTS[x.type]||{}).t||x.type)}: <b>${esc(x.label)}</b></span></div>`).join("")}</div>`}
+      else if(st.step===1){
+        const tom=iso(new Date(Date.now()+864e5));
+        h+=`<div class="card"><b>Vorbereitung</b>${T.prep.map((p,i)=>`<label class="row" style="gap:8px;margin-top:6px;font-size:.9rem;color:var(--ink)"><input type="checkbox" style="width:auto" data-tprep="${i}">${esc(p)}</label>`).join("")}</div>
+          <div class="card" style="margin-top:8px"><b>Ablauf</b><ol style="margin:6px 0 0 18px;padding:0;font-size:.9rem">${T.how.map(x=>`<li style="margin-bottom:3px">${esc(x)}</li>`).join("")}</ol></div>
+          <h3 class="sectiontitle">Wann?</h3><div class="card"><label>Testtag</label><input type="date" id="tdate" value="${tom}" min="${iso(new Date())}">
+          <p class="tag" style="margin:6px 0 0">Kommt als Key-Einheit in deinen Plan und mit der nächsten Synchronisierung auf die Sportuhr. Nach dem Test erkennt die App das Ergebnis aus deinen Runden.</p>
+          <div class="btns"><button class="btn" type="button" id="tplan">Einplanen</button>${T.sport==="bike"?`<button class="btn gold" type="button" id="tnow">▶ Jetzt auf der Rolle</button>`:""}</div></div>
+          <div class="btns"><button class="btn ghost" type="button" id="tback">Zurück</button><button class="btn ghost" type="button" id="tres">Schon gemacht, Ergebnis eintragen</button></div>`}
+      else if(st.step===2){
+        const cand=st.logId?[]:testCandidates(st.k);
+        if(cand.length)h+=`<div class="card" style="border-color:var(--gold)"><b>Aus deinen Einheiten erkannt</b>${cand.map((c,i)=>`<div class="row between" style="margin-top:6px"><span class="tag">${esc(fmtDate(parseIso(c.e.date)))} ${esc(c.e.title||"")}<br>${esc(c.a.src)}</span><button class="btn sm" type="button" data-tcand="${i}">Übernehmen</button></div>`).join("")}</div>`;
+        else if(st.logId&&start&&start.v&&start.v.src)h+=`<p class="tag">Erkannt: ${esc(start.v.src)}. Bitte kurz prüfen.</p>`;
+        h+=`<div class="card" style="margin-top:8px">${T.in.map(([k,l,ty])=>`<label>${esc(l)}</label><input data-tin="${k}" value="${esc(st.v[k]==null?"":st.v[k])}" ${ty==="text"?'inputmode="numeric"':'type="number" inputmode="decimal" step="0.01"'}>`).join("")}
+          <div id="tout" style="margin-top:10px"></div></div>
+          <div class="btns"><button class="btn ghost" type="button" id="tback">Zurück</button><button class="btn" type="button" id="tnext" disabled>Weiter zu den Zonen</button></div>`;
+        root.innerHTML=h;
+        const calc=()=>{root.querySelectorAll("[data-tin]").forEach(x=>st.v[x.dataset.tin]=x.type==="number"?+x.value:x.value);st.res=T.calc(st.v);
+          root.querySelector("#tout").innerHTML=st.res?T.show(st.res):`<span class="tag">Ergebnis erscheint nach der Eingabe.</span>`;root.querySelector("#tnext").disabled=!st.res};
+        root.querySelectorAll("[data-tin]").forEach(i=>i.oninput=calc);calc();
+        root.querySelectorAll("[data-tcand]").forEach(b=>b.onclick=()=>{const c=cand[+b.dataset.tcand];const v={...c.a};delete v.src;go({v,logId:c.e.id})});
+        root.querySelector("#tback").onclick=()=>go({step:1});root.querySelector("#tnext").onclick=()=>{if(st.res)go({step:3})};return}
+      else{
+        const n={...S.settings,...st.res},o=S.settings,a=zoneRows(T.sport,o),b=zoneRows(T.sport,n);
+        h+=`<div class="card">${T.show(st.res)}${T.sport==="bike"?` · ${(st.res.ftp/(+o.weight||70)).toFixed(2)} W/kg`:""}</div>
+          <h3 class="sectiontitle">${SPORTS[T.sport]}-Zonen vorher → nachher${zoneUnit(T.sport)}</h3>
+          <div class="card"><div class="list">${b.map(([nm,v],i)=>`<div class="row between"><span class="row"><i style="width:12px;height:12px;border-radius:3px;background:var(--z${i+1})"></i>${esc(nm)}</span><span class="num" style="text-align:right"><span class="tag" style="text-decoration:line-through">${esc(a[i][1])}</span><br><b>${esc(v)}</b></span></div>`).join("")}</div></div>
+          ${T.sport==="run"?(()=>{const n=planRunWorkouts().length;return n?`<label class="row card" style="gap:8px;margin-top:8px;font-size:.9rem;color:var(--ink)"><input type="checkbox" id="trun" checked style="width:auto">${n} geplante${n===1?"s":""} Lauf-Workout${n===1?"":"s"} ab heute an die neue Schwelle anpassen (Tempo × ${(st.res.runThr/(+o.runThr||st.res.runThr)).toFixed(2).replace(".",",")})</label>`:""})():""}
+          <p class="tag">${T.sport==="bike"?"Alle Wattziele in deinen Rad-Workouts rechnen sich automatisch neu, die FTP landet im Verlauf.":T.sport==="run"?"Neue Lauf-Workouts bauen auf der neuen Schwelle auf.":"Alle Schwimm-Zeiten pro 100 m in deinen Workouts rechnen sich automatisch neu."} Auf die Sportuhr kommt es mit der nächsten Synchronisierung.</p>
+          <div class="btns"><button class="btn ghost" type="button" id="tback">Zurück</button><button class="btn" type="button" id="tapply">Zonen übernehmen</button></div>`}
+      root.innerHTML=h;
+      root.querySelectorAll("[data-tk]").forEach(b=>b.onclick=()=>go({k:b.dataset.tk,step:1,v:{},res:null,logId:""}));
+      root.querySelectorAll("[data-tpend]").forEach(b=>b.onclick=()=>{const p=pendingTests().find(x=>x.e.id===b.dataset.tpend);if(!p)return;const v={...(p.a||{})};delete v.src;go({k:p.k,step:2,v,logId:p.e.id})});
+      const on=(id,f)=>{const x=root.querySelector("#"+id);if(x)x.onclick=f};
+      on("tback",()=>go({step:st.step-1}));on("tres",()=>go({step:2}));
+      on("tplan",async()=>{const d=root.querySelector("#tdate").value;if(!d)return;await planTest(st.k,d);closeSheet();toast(`Test am ${fmtDate(parseIso(d))} eingeplant`)});
+      on("tnow",async()=>{const d=iso(new Date());const {w,id}=await planTest(st.k,d);startRide(w,d,id)});
+      on("tapply",()=>{const rb=root.querySelector("#trun"),f=st.res.runThr&&S.settings.runThr?st.res.runThr/S.settings.runThr:1;let m=0;
+        if(rb&&rb.checked&&Math.abs(f-1)>.005)planRunWorkouts().forEach(w=>{saveWorkout(rescaleRun(w,f));m++});
+        applyTest(st.k,st.res,st.v,st.logId);closeSheet();toast(m?`Zonen aktualisiert, ${m} Lauf-Workout${m===1?"":"s"} angepasst`:"Übernommen, Zonen sind aktualisiert")})};
+    draw()})}
 function testWorkout(k){const id="w"+uid(),s=S.settings;
-  if(k==="ftp20")return{id,name:"FTP-Test 20 min",sport:"bike",steps:[{kind:"step",type:"warmup",dur:900,lo:50,hi:65,note:"locker einfahren"},
+  if(k==="ftp20")return{id,name:"FTP-Test 20 min",sport:"bike",testKind:k,steps:[{kind:"step",type:"warmup",dur:900,lo:50,hi:65,note:"locker einfahren"},
     {kind:"repeat",count:3,steps:[{kind:"step",type:"active",dur:60,lo:100,hi:110,note:"hohe Trittfrequenz"},{kind:"step",type:"rest",dur:60,lo:50,hi:55,note:""}]},
     {kind:"step",type:"active",dur:300,lo:105,hi:115,note:"5 min hart"},{kind:"step",type:"rest",dur:600,lo:50,hi:60,note:"locker"},
     {kind:"step",type:"active",dur:1200,lo:95,hi:110,note:"20 min TEST: so gleichmäßig und hart wie möglich. Ø-Leistung merken, FTP = 95 %"},
     {kind:"step",type:"cooldown",dur:600,lo:40,hi:55,note:"ausfahren"}]};
-  if(k==="run30")return{id,name:"Lauf-Schwellentest 30 min",sport:"run",steps:[{kind:"step",type:"warmup",dur:900,lo:s.runEasy,hi:s.runEasy,note:"einlaufen, 3 kurze Steigerungen"},
+  if(k==="ramp"){const f=+s.ftp||250,st=[];for(let w=100,i=1;w<=Math.max(500,f*1.8);w+=20,i++)st.push({kind:"step",type:"active",dur:60,lo:Math.round(w/f*100),hi:Math.round(w/f*100),note:`Stufe ${i}: ${w} W, durchhalten bis nichts mehr geht`});
+    return{id,name:"Rampentest",sport:"bike",testKind:k,steps:[{kind:"step",type:"warmup",dur:600,lo:45,hi:55,note:"locker einfahren"},...st,{kind:"step",type:"cooldown",dur:300,lo:35,hi:45,note:"ausfahren (nach Abbruch Fahrt beenden)"}]}}
+  if(k==="run30")return{id,name:"Lauf-Schwellentest 30 min",sport:"run",testKind:k,steps:[{kind:"step",type:"warmup",dur:900,lo:s.runEasy,hi:s.runEasy,note:"einlaufen, 3 kurze Steigerungen"},
     {kind:"step",type:"active",dur:600,lo:s.runThr,hi:Math.round(s.runThr*1.03*10)/10,note:"Test Teil 1: gleichmäßig hart"},
     {kind:"step",type:"active",dur:1200,lo:s.runThr,hi:Math.round(s.runThr*1.03*10)/10,note:"Test Teil 2: Strecke dieser 20 min merken"},
     {kind:"step",type:"cooldown",dur:600,lo:s.runEasy*.9,hi:s.runEasy,note:"auslaufen"}]};
-  return{id,name:"CSS-Test 400/200",sport:"swim",steps:[{kind:"step",type:"warmup",dist:400,off:5,rest:30,note:"locker einschwimmen, gemischt"},
+  if(k==="run5k"){const v=Math.round(s.runThr*1.06*10)/10;return{id,name:"5-km-Lauftest",sport:"run",testKind:k,steps:[{kind:"step",type:"warmup",dur:900,lo:s.runEasy,hi:s.runEasy,note:"einlaufen, 3 Steigerungen"},
+    {kind:"step",type:"active",dur:Math.round(5/v*3600),lo:v,hi:Math.round(v*1.04*10)/10,note:"5 km TEST so schnell wie möglich, Runde bei 5 km drücken"},
+    {kind:"step",type:"cooldown",dur:600,lo:s.runEasy*.9,hi:s.runEasy,note:"auslaufen"}]}}
+  return{id,name:"CSS-Test 400/200",sport:"swim",testKind:"css",steps:[{kind:"step",type:"warmup",dist:400,off:5,rest:30,note:"locker einschwimmen, gemischt"},
     {kind:"repeat",count:4,steps:[{kind:"step",type:"active",dist:50,off:4,rest:20,note:"steigernd"}]},
     {kind:"step",type:"active",dist:400,off:1,rest:300,note:"400 m TEST all-out, Zeit merken"},{kind:"step",type:"rest",dist:200,off:5,rest:30,note:"locker"},
     {kind:"step",type:"active",dist:200,off:1,rest:60,note:"200 m TEST all-out, Zeit merken"},{kind:"step",type:"cooldown",dist:200,off:5,rest:0,note:"ausschwimmen"}]}}
