@@ -995,7 +995,7 @@ function renderProfile(){
     chart=`<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:120px"><polyline points="${pts.map(p=>p.join(",")).join(" ")}" fill="none" stroke="var(--bike)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
       ${pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="var(--gold)"><title>${hist[i].date}: ${hist[i].ftp} W</title></circle>`).join("")}</svg>`}
   const z=[["Z1 Regeneration",0,55],["Z2 Grundlage",56,75],["Z3 Tempo",76,87],["Sweet Spot",88,94],["Z4 Schwelle",95,105],["Z5 VO2max",106,120]];
-  return `${renderStart()}<h2 style="font-size:1.05rem;margin-bottom:10px">Profil &amp; Zonen</h2>
+  return `${renderStart()}${renderVideos()}<h2 style="font-size:1.05rem;margin-bottom:10px">Profil &amp; Zonen</h2>
   <form class="card" id="pform">
     <label>Mein Ziel (steht oben unter dem Namen)</label><input name="goal" maxlength="80" placeholder="z. B. 70.3 unter 4 h · 20.06.2027" value="${esc(s.goal||"")}">
     <div class="grid2"><div><label>FTP (W)</label><input name="ftp" type="number" inputmode="numeric" value="${esc(s.ftp)}"></div>
@@ -1737,7 +1737,7 @@ function ensureCoachNav(){const nav=document.getElementById("nav");if(!nav)retur
     b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.5 5.5"/></svg>Coach`;
     nav.insertBefore(b,nav.querySelector('[data-v="profile"]'))}
   if(b){b.classList.toggle("on",S.view==="coach");
-    const n=isCoach()?((S.coach.signups||[]).filter(x=>x.status==="neu").length+(S.coach.slots||[]).filter(x=>x.status==="anfrage").length):0;
+    const n=isCoach()?((S.coach.signups||[]).filter(x=>x.status==="neu").length+(S.coach.slots||[]).filter(x=>x.status==="anfrage").length+(tvNeed()?tvNew():0)):0;
     let d=b.querySelector(".nd");if(n&&!d){d=document.createElement("i");d.className="nd";b.appendChild(d)}else if(!n&&d)d.remove()}}
 const reCoach=()=>{if(S.view==="coach"||S.view==="profile")render()};
 
@@ -1837,12 +1837,13 @@ function renderCoach(){
   const X=cx(),co=S.coach;
   const nNew=(co.signups||[]).filter(x=>x.status==="neu").length,nReq=(co.slots||[]).filter(x=>x.status==="anfrage").length;
   if(co.slots===undefined)renderCoachSlots(); // lädt Termine für den Zähler
-  const tabs=[["athleten","Athleten"],["anmeldungen","Anmeldungen",nNew],["termine","Termine",nReq],["vertraege","Verträge"],["rechnungen","Rechnungen"],["besucher","Besucher"],["nutzung","Klicks"]];
+  const tabs=[["athleten","Athleten"],["anmeldungen","Anmeldungen",nNew],["termine","Termine",nReq],["vertraege","Verträge"],["rechnungen","Rechnungen"],["videos","Videos",tvNew()],["besucher","Besucher"],["nutzung","Klicks"]];
   let h=`<h2 style="font-size:1.05rem;margin-bottom:10px">Coach-Bereich</h2><div class="seg ctabs">${tabs.map(([k,l,n])=>`<button type="button" data-cx="tab" data-t="${k}" class="${X.tab===k?"on":""}">${l}${cbadge(n)}</button>`).join("")}</div>`;
   if(X.tab==="athleten")h+=renderCoachAthletes();
   else if(X.tab==="anmeldungen")h+=renderSignups();
   else if(X.tab==="termine")h+=renderCoachSlots();
   else if(X.tab==="vertraege")h+=renderContracts();
+  else if(X.tab==="videos")h+=renderCoachVideos();
   else if(X.tab==="besucher")h+=renderVisitors();
   else if(X.tab==="nutzung")h+=renderUsage();
   else h+=renderInvoices();
@@ -2175,7 +2176,7 @@ function testWorkout(k){const id="w"+uid(),s=S.settings;
 
 // ---- Klicks im Coach-Bereich und auf den Athleten-Karten ----
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]");if(!b)return;const a=b.dataset.cx,X=cx();
-  if(a==="tab"){X.tab=b.dataset.t;if(X.tab==="besucher")X.stats=undefined;if(X.tab==="nutzung"){X.ui=undefined;X.legal=undefined}render();window.scrollTo(0,0)}
+  if(a==="tab"){X.tab=b.dataset.t;if(X.tab==="besucher")X.stats=undefined;if(X.tab==="videos")tv().list=undefined;if(X.tab==="nutzung"){X.ui=undefined;X.legal=undefined}render();window.scrollTo(0,0)}
   else if(a==="uidays"){X.uidays=+b.dataset.t;X.ui=undefined;render()}
   else if(a==="uipage"){X.uipage=b.dataset.t;X.uiall=false;render()}
   else if(a==="uiall"){X.uiall=!X.uiall;render()}
@@ -2215,6 +2216,179 @@ document.addEventListener("submit",async e=>{const f=e.target;
     try{await window.triCoach.setSeller(v);cx().seller=v;toast("Rechnungsdaten gespeichert");render()}catch(_){toast("Ging nicht, bitte nochmal")}}
   else if(f.id==="plform"){e.preventDefault();const fd=new FormData(f);const v={};LINKKEYS.forEach(([k])=>{const x=String(fd.get(k)||"").trim();if(x)v[k]=x});
     try{await window.triCoach.setPayLinks(v);cx().links=v;toast("Zahlungs-Links gespeichert")}catch(_){toast("Ging nicht, bitte nochmal")}}});
+
+// ---------- Technik-Videos: Athlet lädt hoch, Coach gibt Feedback mit Notizen an Zeitpunkten ----------
+// Speicher: Supabase (privater Bucket). Die App verkleinert auf 720p und max. 60 s (~10–15 MB), weil Supabase Free nur 1 GB Speicher hat.
+const TV_SPORT={swim:"Schwimmen",run:"Laufen",bike:"Rad",other:"Sonstiges"};
+const TV_MAXLEN=60,TV_DIRECT=20*1024*1024,TV_KEEP_DAYS=60;
+const tvT=s=>{s=Math.max(0,+s||0);const m=Math.floor(s/60),r=s-m*60;return m+":"+(r<10?"0":"")+r.toFixed(1)};
+const tvMB=b=>(Math.round((+b||0)/1048576*10)/10).toLocaleString("de-DE")+" MB";
+function tv(){return S.tv||(S.tv={list:undefined})}
+async function tvLoad(){const T=tv();if(!window.triVideo)return;T.loading=true;
+  try{T.list=await window.triVideo.list()}catch(e){T.list=T.list||[]}
+  if(isCoach()){try{T.storage=await window.triVideo.storage()}catch(e){}tvCleanup()}
+  T.loading=false;if(S.view==="profile"||S.view==="coach")render()}
+function tvNeed(){const T=tv();if(T.list===undefined&&!T.loading){T.list=null;tvLoad()}return Array.isArray(T.list)}
+// Coach: Videodateien 60 Tage nach dem Feedback löschen (Notizen und Feedback bleiben)
+async function tvCleanup(){const T=tv();if(T.cleaned||!Array.isArray(T.list))return;T.cleaned=true;
+  const old=T.list.filter(v=>v.status==="feedback"&&!v.file_deleted_at&&v.reviewed_at&&Date.now()-new Date(v.reviewed_at)>TV_KEEP_DAYS*864e5);
+  for(const v of old){try{await window.triVideo.removeFile(v,false);v.file_deleted_at=new Date().toISOString()}catch(e){}}}
+const tvNew=()=>isCoach()&&Array.isArray(tv().list)?tv().list.filter(v=>!v.mine&&v.status==="neu").length:0;
+function tvRow(v,showName){
+  const st=v.status==="feedback"?`<b style="color:var(--bike)">Feedback da</b>`:v.can_review&&!v.mine?`<b style="color:var(--gold)">neu</b>`:"wartet auf Feedback";
+  const nn=(v.notes||[]).length;
+  return`<div class="row between" style="padding:6px 0;border-top:1px solid var(--line);gap:8px"><span><b>${showName?esc(v.name)+" · ":""}${esc(TV_SPORT[v.sport]||v.sport)}</b>${v.title?" · "+esc(v.title):""}<br>
+    <span class="tag">${dDE(v.created_at)} · ${st}${nn?` · ${nn} Notiz${nn>1?"en":""}`:""}${v.file_deleted_at?" · Video gelöscht":""}</span></span>
+    <button class="btn sm${v.status==="feedback"||!v.can_review||v.mine?" ghost":" gold"}" type="button" data-tv="open" data-id="${v.id}">${v.can_review&&!v.mine&&v.status!=="feedback"?"Feedback geben":"Ansehen"}</button></div>`}
+// Profil: eigene Videos (Athlet mit Coach oder Coach selbst) bzw. Videos des Athleten in der Coach-Ansicht
+function renderVideos(){
+  if(!window.triVideo)return"";
+  const acting=actingAs();
+  if(!acting&&!S.ccoach&&!isCoach())return"";
+  if(!tvNeed())return"";
+  const list=tv().list.filter(v=>acting?v.user_id===acting.id:v.mine);
+  let h=`<h3 class="sectiontitle"${acting?' style="margin-top:0"':""}>Technik-Videos</h3><div class="card">`;
+  if(acting)h+=list.length?list.map(v=>tvRow(v,false)).join(""):`<div class="tag">Noch keine Videos von diesem Athleten.</div>`;
+  else{h+=`<p style="margin:0 0 6px">Schick mir ein kurzes Video von deiner Schwimm-, Lauf- oder Radtechnik. Ich schaue es mir an und schreibe dir Notizen genau an die Stellen im Video.</p>
+    <div class="tag">Bis 60 Sekunden. Die App verkleinert das Video vor dem Hochladen automatisch.</div>
+    <div class="btns"><button class="btn gold" type="button" data-tv="new">Video hochladen</button></div>${list.map(v=>tvRow(v,false)).join("")}`}
+  return h+`</div>`}
+// Coach-Bereich, Tab „Videos“
+function renderCoachVideos(){
+  if(!tvNeed())return`<div class="tag" style="margin-top:12px">Lade Videos …</div>`;
+  const T=tv(),list=T.list.filter(v=>!v.mine),neu=list.filter(v=>v.status==="neu"),done=list.filter(v=>v.status!=="neu");
+  let h="";
+  if(T.storage){const pct=Math.round(T.storage.used*100/T.storage.limit);
+    h+=`<div class="card" style="margin-top:10px"><div class="row between"><span>Video-Speicher</span><b class="num">${tvMB(T.storage.used)} von ${tvMB(T.storage.limit)}</b></div>
+      <div style="height:6px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:6px"><div style="height:6px;border-radius:3px;background:${pct>80?"#b3261e":"var(--green)"};width:${Math.max(2,Math.min(100,pct))}%"></div></div>
+      <div class="tag" style="margin-top:6px">${T.storage.files} Video${T.storage.files===1?"":"s"} gespeichert. Videos werden ${TV_KEEP_DAYS} Tage nach deinem Feedback automatisch gelöscht, Notizen und Feedback bleiben.${pct>80?" <b>Fast voll:</b> alte Videos löschen oder Supabase Pro (25 $/Monat, 100 GB).":""}</div></div>`}
+  h+=`<h3 class="sectiontitle">Neu${neu.length?` <span class="tag">${neu.length}</span>`:""}</h3><div class="card">${neu.length?neu.map(v=>tvRow(v,true)).join(""):`<div class="tag">Keine neuen Videos.</div>`}</div>`;
+  if(done.length)h+=`<h3 class="sectiontitle">Erledigt</h3><div class="card">${done.slice(0,40).map(v=>tvRow(v,true)).join("")}</div>`;
+  const mine=T.list.filter(v=>v.mine);
+  h+=`<h3 class="sectiontitle">Eigene Videos</h3><div class="card"><div class="tag">Zum Beispiel deine eigene Technik oder ein Vorzeige-Video. Du kannst sie selbst mit Notizen versehen.</div>
+    <div class="btns"><button class="btn ghost" type="button" data-tv="new">Video hochladen</button></div>${mine.map(v=>tvRow(v,false)).join("")}</div>`;
+  return h}
+
+// Video lesen: Dauer + Größe
+function tvProbe(file){return new Promise((res,rej)=>{const v=document.createElement("video");v.preload="metadata";v.muted=true;v.playsInline=true;
+  v.onloadedmetadata=()=>res({duration:v.duration,w:v.videoWidth,h:v.videoHeight,url:v.src});v.onerror=()=>rej(new Error("read"));v.src=URL.createObjectURL(file)})}
+const tvRecType=()=>{if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)return null;
+  return["video/mp4;codecs=avc1.42E01F","video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(e){return false}})||null};
+// Verkleinern: Video in Echtzeit auf ein Canvas (max. 1280 px lange Seite) zeichnen und mit MediaRecorder neu aufnehmen (ohne Ton)
+async function tvShrink(v,start,len,onP){
+  const mt=tvRecType();if(!mt)throw new Error("norec");
+  const sc=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),w=Math.round(v.videoWidth*sc/2)*2,h=Math.round(v.videoHeight*sc/2)*2;
+  const c=document.createElement("canvas");c.width=w;c.height=h;const g=c.getContext("2d");
+  v.pause();v.muted=true;v.controls=false;v.playbackRate=1;
+  await new Promise(r=>{v.onseeked=()=>{v.onseeked=null;r()};v.currentTime=start});
+  g.drawImage(v,0,0,w,h);
+  const rec=new MediaRecorder(c.captureStream(30),{mimeType:mt,videoBitsPerSecond:1800000}),chunks=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const end=Math.min(v.duration,start+len);let stopped=false,fail=null;
+  const done=new Promise(r=>rec.onstop=r);
+  const stop=()=>{if(stopped)return;stopped=true;v.pause();try{rec.stop()}catch(e){}};
+  const hid=()=>{if(document.hidden){fail=new Error("hidden");stop()}};document.addEventListener("visibilitychange",hid);
+  const tick=()=>{if(stopped)return;g.drawImage(v,0,0,w,h);onP&&onP(Math.min(1,(v.currentTime-start)/(end-start)));
+    if(v.currentTime>=end-0.03||v.ended){stop();return}
+    v.requestVideoFrameCallback?v.requestVideoFrameCallback(tick):requestAnimationFrame(tick)};
+  v.onended=stop;rec.start(1000);
+  try{await v.play()}catch(e){stop();document.removeEventListener("visibilitychange",hid);throw new Error("play")}
+  tick();await done;document.removeEventListener("visibilitychange",hid);v.onended=null;
+  if(fail)throw fail;
+  return{blob:new Blob(chunks,{type:mt.split(";")[0]}),duration:end-start}}
+function tvUploadSheet(){
+  let file=null,info=null,sport="swim",busy=false;
+  openSheet(`<h2>Technik-Video hochladen</h2>
+    <div class="seg" id="tvsp">${Object.entries(TV_SPORT).map(([k,l])=>`<button type="button" data-k="${k}" class="${k===sport?"on":""}">${l}</button>`).join("")}</div>
+    <label>Video</label><input type="file" id="tvfile" accept="video/*">
+    <video id="tvprev" playsinline muted controls style="display:none;width:100%;max-height:40vh;margin-top:8px;border-radius:10px;background:#000"></video>
+    <div id="tvcut" style="display:none"><label>Ausschnitt (max. ${TV_MAXLEN} Sekunden) ab <b id="tvcutl">0:00</b></label><input type="range" id="tvstart" min="0" value="0" step="0.5" style="width:100%"></div>
+    <div class="tag" id="tvinfo"></div>
+    <label>Titel (optional)</label><input id="tvtitle" maxlength="80" placeholder="z. B. Kraul von der Seite">
+    <label>Worauf soll ich achten? (optional)</label><textarea id="tvq" maxlength="1000" placeholder="z. B. Mein Ellbogen fühlt sich beim Zug komisch an"></textarea>
+    <div id="tvprog" class="banner" style="display:none;margin-top:12px"></div>
+    <div class="btns"><button class="btn gold" type="button" id="tvgo" disabled>Hochladen</button></div>
+    <p class="tag">Tipp: Seitlich filmen, ganzer Körper im Bild, quer halten. Beim Hochladen die App geöffnet lassen.</p>`,el=>{
+    SHEET_GUARD=()=>{if(!busy)return true;toast("Bitte warten, bis das Video hochgeladen ist");return false};
+    const prev=el.querySelector("#tvprev"),inf=el.querySelector("#tvinfo"),go=el.querySelector("#tvgo"),cut=el.querySelector("#tvcut"),rs=el.querySelector("#tvstart"),prog=el.querySelector("#tvprog");
+    el.querySelector("#tvsp").onclick=e=>{const b=e.target.closest("button");if(!b)return;sport=b.dataset.k;el.querySelectorAll("#tvsp button").forEach(x=>x.classList.toggle("on",x===b))};
+    const needShrink=()=>!(file.size<=TV_DIRECT&&info.duration<=TV_MAXLEN+1&&/^video\/(mp4|webm)$/.test(file.type));
+    rs.oninput=()=>{el.querySelector("#tvcutl").textContent=tvT(+rs.value).replace(/\.\d$/,"");prev.currentTime=+rs.value};
+    el.querySelector("#tvfile").onchange=async e=>{file=e.target.files[0];go.disabled=true;cut.style.display="none";inf.textContent="";if(!file)return;
+      if(!/^video\//.test(file.type)&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name)){inf.textContent="Das ist kein Video.";file=null;return}
+      try{info=await tvProbe(file)}catch(err){inf.textContent="Dieses Video kann der Browser nicht lesen. Bitte als normales Handy-Video aufnehmen.";file=null;return}
+      prev.src=info.url;prev.style.display="block";
+      const long=info.duration>TV_MAXLEN+1;
+      if(long){cut.style.display="block";rs.max=Math.max(0,Math.floor(info.duration-TV_MAXLEN));rs.value=0;rs.oninput()}
+      const sh=needShrink();
+      if(sh&&!tvRecType()&&(file.size>50*1048576||long)){inf.textContent=`${tvMB(file.size)}, ${Math.round(info.duration)} s. Zu groß für diesen Browser. Bitte kürzer aufnehmen (max. ${TV_MAXLEN} s) oder in der Kamera 720p einstellen.`;return}
+      inf.textContent=`${tvMB(file.size)}, ${Math.round(info.duration)} s`+(long?`. Es wird ein Ausschnitt von ${TV_MAXLEN} s hochgeladen.`:"")+(sh&&tvRecType()?` Wird vorher auf etwa ${tvMB(Math.min(info.duration,TV_MAXLEN)*1800000/8*1.05)} verkleinert (dauert so lange wie das Video).`:"");
+      go.disabled=false};
+    go.onclick=async()=>{if(!file||busy)return;busy=true;go.disabled=true;prog.style.display="block";
+      const meta={sport,title:el.querySelector("#tvtitle").value.trim(),question:el.querySelector("#tvq").value.trim()};
+      try{let blob=file,dur=info.duration;
+        if(needShrink()&&tvRecType()){prog.textContent="Verkleinere Video … 0 %";
+          const r=await tvShrink(prev,+rs.value||0,TV_MAXLEN,p=>prog.textContent=`Verkleinere Video … ${Math.round(p*100)} %`);blob=r.blob;dur=r.duration}
+        if(blob.size>50*1048576)throw new Error("big");
+        meta.duration=Math.round(dur*10)/10;
+        prog.textContent="Lade hoch … 0 %";
+        await window.triVideo.upload(blob,meta,p=>prog.textContent=`Lade hoch … ${Math.round(p*100)} %`);
+        busy=false;closeSheet();toast("Video ist hochgeladen. Dein Coach bekommt Bescheid.");tv().list=undefined;render()}
+      catch(err){busy=false;go.disabled=false;const m=String(err&&err.message||"");
+        prog.textContent=m==="hidden"?"Abgebrochen, weil die App in den Hintergrund ging. Bitte nochmal und die App offen lassen.":m==="big"?"Das Video ist auch verkleinert noch zu groß. Bitte kürzer aufnehmen.":
+          m==="norec"||m==="play"?"Verkleinern geht in diesem Browser nicht. Bitte kürzer aufnehmen (max. 60 s, 720p).":/Maximal|voll|zu groß|zu lang|Format/.test(m)?m:navigator.onLine?"Hochladen ging nicht, bitte nochmal.":"Keine Internetverbindung."}}})}
+// Ansehen + Feedback: Zeitlupe, Einzelbild, Notizen an Zeitpunkten
+async function tvViewSheet(id){
+  const v=(tv().list||[]).find(x=>x.id===id);if(!v)return;
+  const rev=v.can_review;let notes=(v.notes||[]).slice();
+  const me=rev?"coach":"athlete";
+  openSheet(`<h2>${esc(TV_SPORT[v.sport]||v.sport)}${v.title?" · "+esc(v.title):""}</h2>
+    <div class="tag">${v.mine?"":esc(v.name)+" · "}${dDE(v.created_at)}${v.duration_s?` · ${Math.round(v.duration_s)} s`:""}</div>
+    ${v.question?`<div class="banner" style="margin:8px 0 0"><b>Frage:</b> ${esc(v.question)}</div>`:""}
+    ${v.file_deleted_at?`<div class="card" style="margin-top:10px"><div class="tag">Das Video wurde gelöscht (${dDE(v.file_deleted_at)}). Notizen und Feedback bleiben.</div></div>`:
+    `<video id="tvv" playsinline controls preload="metadata" style="width:100%;max-height:52vh;margin-top:10px;border-radius:10px;background:#000"></video>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
+      <div class="seg" id="tvrate" style="flex:1;min-width:180px">${[[0.25,"¼×"],[0.5,"½×"],[1,"1×"]].map(([r,l])=>`<button type="button" data-r="${r}" class="${r===1?"on":""}">${l}</button>`).join("")}</div>
+      <button class="btn sm ghost" type="button" id="tvb">◀ Bild</button><button class="btn sm ghost" type="button" id="tvf">Bild ▶</button></div>`}
+    <h3 class="sectiontitle">Notizen</h3><div class="card" id="tvnotes"></div>
+    ${v.file_deleted_at?"":`<div class="row" style="gap:6px;margin-top:8px"><input id="tvn" maxlength="1000" placeholder="${rev?"z. B. Ellbogen fällt beim Zug ab":"Frage zu dieser Stelle"}"><button class="btn sm" type="button" id="tvadd">Notiz bei <span id="tvnow">0:00.0</span></button></div>`}
+    ${rev?`<h3 class="sectiontitle">Feedback</h3><textarea id="tvfb" rows="5" maxlength="5000" placeholder="Zusammenfassung: Was ist gut, was ändern, welche Übungen (Drills)?">${esc(v.feedback||"")}</textarea>
+      <div class="btns"><button class="btn gold" type="button" id="tvsend">${v.status==="feedback"?"Feedback aktualisieren":"Feedback senden"}</button><button class="btn ghost" type="button" id="tvsave">Zwischenspeichern</button></div>
+      <p class="tag">„Senden“ schickt dem Athleten eine Nachricht. Zwischenspeichern sieht er schon, aber ohne Nachricht.</p>`:
+      v.feedback?`<h3 class="sectiontitle">Feedback vom Coach</h3><div class="card" style="white-space:pre-wrap">${esc(v.feedback)}</div>`:`<p class="tag" style="margin-top:10px">${v.status==="feedback"?"":"Dein Coach schaut sich das Video an und meldet sich hier."}</p>`}
+    ${v.file_deleted_at?"":`<div class="btns" style="margin-top:14px"><button class="btn ghost" type="button" id="tvdel">Video löschen</button></div>`}`,async el=>{
+    const vid=el.querySelector("#tvv");
+    const drawNotes=()=>{const box=el.querySelector("#tvnotes");const ord=notes.map((n,i)=>({...n,i})).sort((a,b)=>a.t-b.t);
+      box.innerHTML=ord.length?ord.map(n=>`<div class="row between" style="padding:5px 0;border-top:1px solid var(--line);gap:8px">
+        <button type="button" data-seek="${n.t}" style="border:0;background:none;padding:0;text-align:left;color:inherit;font:inherit;flex:1"><b class="num" style="color:var(--gold)">${tvT(n.t)}</b> <span class="tag">${n.by==="coach"?"Coach":"Athlet"}</span><br>${esc(n.text)}</button>
+        ${rev||n.by===me?`<button class="btn sm ghost" type="button" data-del="${n.i}" aria-label="Notiz löschen">×</button>`:""}</div>`).join(""):`<div class="tag">${rev?"Noch keine Notizen. Video an die Stelle spulen (Zeitlupe, Einzelbild), Notiz tippen, „Notiz bei …“.":"Noch keine Notizen."}</div>`};
+    drawNotes();
+    el.querySelector("#tvnotes").onclick=async e=>{const s=e.target.closest("[data-seek]"),d=e.target.closest("[data-del]");
+      if(s&&vid){vid.pause();vid.currentTime=+s.dataset.seek;vid.scrollIntoView({behavior:"smooth",block:"center"})}
+      if(d){try{notes=await window.triVideo.noteDel(v.id,+d.dataset.del);v.notes=notes;drawNotes()}catch(_){toast("Ging nicht, bitte nochmal")}}};
+    if(vid){
+      try{vid.src=await window.triVideo.url(v.path)}catch(e){toast("Video konnte nicht geladen werden")}
+      vid.addEventListener("loadedmetadata",()=>{if(vid.duration===Infinity){vid.currentTime=1e7;vid.addEventListener("timeupdate",function f(){vid.removeEventListener("timeupdate",f);vid.currentTime=0})}}); // webm ohne Dauer
+      const now=el.querySelector("#tvnow");vid.addEventListener("timeupdate",()=>{if(now)now.textContent=tvT(vid.currentTime)});vid.addEventListener("seeked",()=>{if(now)now.textContent=tvT(vid.currentTime)});
+      el.querySelector("#tvrate").onclick=e=>{const b=e.target.closest("button");if(!b)return;vid.playbackRate=+b.dataset.r;el.querySelectorAll("#tvrate button").forEach(x=>x.classList.toggle("on",x===b))};
+      el.querySelector("#tvb").onclick=()=>{vid.pause();vid.currentTime=Math.max(0,vid.currentTime-1/30)};
+      el.querySelector("#tvf").onclick=()=>{vid.pause();vid.currentTime=Math.min(vid.duration||1e9,vid.currentTime+1/30)};
+      const inp=el.querySelector("#tvn");
+      el.querySelector("#tvadd").onclick=async()=>{const t=inp.value.trim();if(!t){toast("Erst die Notiz tippen");inp.focus();return}
+        try{notes=await window.triVideo.noteAdd(v.id,Math.round(vid.currentTime*100)/100,t);v.notes=notes;inp.value="";drawNotes()}catch(_){toast("Ging nicht, bitte nochmal")}};
+      inp.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();el.querySelector("#tvadd").click()}}}
+    const fb=el.querySelector("#tvfb");
+    const saveFb=async done=>{try{await window.triVideo.feedback(v.id,fb.value,done);v.feedback=fb.value.trim();if(done){v.status="feedback";v.reviewed_at=new Date().toISOString()}
+      toast(done?"Feedback gesendet":"Gespeichert");if(done){closeSheet();render()}}catch(_){toast("Ging nicht, bitte nochmal")}};
+    if(fb){el.querySelector("#tvsend").onclick=()=>{if(!fb.value.trim()&&!notes.length){toast("Bitte Feedback oder Notizen schreiben");return}saveFb(true)};el.querySelector("#tvsave").onclick=()=>saveFb(false)}
+    const del=el.querySelector("#tvdel");
+    if(del)del.onclick=async()=>{
+      const keep=v.feedback||notes.length;
+      if(del.dataset.armed!=="1"){del.dataset.armed="1";del.textContent=keep?"Wirklich löschen? Notizen und Feedback bleiben":"Wirklich löschen?";return}
+      try{await window.triVideo.removeFile(v,v.mine&&!keep);toast("Video gelöscht");closeSheet();tv().list=undefined;render()}catch(_){toast("Löschen ging nicht")}};
+  })}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-tv]");if(!b)return;
+  if(b.dataset.tv==="new")tvUploadSheet();else if(b.dataset.tv==="open")tvViewSheet(b.dataset.id)});
 
 const _render=render;render=function(){_render();const gl=document.getElementById("goalline");if(gl)gl.textContent=S.settings.goal||"";if(S.view==="profile"){bindProfile();bindAccount();bindStart();bindCoachSlots()}if(S.view==="coach"){bindAccount();bindCoachSlots()}if(window.triCoach&&window.triCoach.info&&S.coach===undefined&&!actingAs()){S.coach=null;loadCoach()}ensureCoachNav();
   if(S.view==="workouts"){const q=document.getElementById("libq");if(q){q.oninput=()=>{S.lib.q=q.value;clearTimeout(q._t);q._t=setTimeout(()=>{const pos=q.selectionStart;render();const n=document.getElementById("libq");n.focus();n.setSelectionRange(pos,pos)},250)}}
