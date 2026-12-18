@@ -1773,20 +1773,41 @@ function renderCoach(){
   const X=cx(),co=S.coach;
   const nNew=(co.signups||[]).filter(x=>x.status==="neu").length,nReq=(co.slots||[]).filter(x=>x.status==="anfrage").length;
   if(co.slots===undefined)renderCoachSlots(); // lädt Termine für den Zähler
-  const tabs=[["athleten","Athleten"],["anmeldungen","Anmeldungen",nNew],["termine","Termine",nReq],["vertraege","Verträge"],["rechnungen","Rechnungen"]];
+  const tabs=[["athleten","Athleten"],["anmeldungen","Anmeldungen",nNew],["termine","Termine",nReq],["vertraege","Verträge"],["rechnungen","Rechnungen"],["besucher","Besucher"]];
   let h=`<h2 style="font-size:1.05rem;margin-bottom:10px">Coach-Bereich</h2><div class="seg ctabs">${tabs.map(([k,l,n])=>`<button type="button" data-cx="tab" data-t="${k}" class="${X.tab===k?"on":""}">${l}${cbadge(n)}</button>`).join("")}</div>`;
   if(X.tab==="athleten")h+=renderCoachAthletes();
   else if(X.tab==="anmeldungen")h+=renderSignups();
   else if(X.tab==="termine")h+=renderCoachSlots();
   else if(X.tab==="vertraege")h+=renderContracts();
+  else if(X.tab==="besucher")h+=renderVisitors();
   else h+=renderInvoices();
   return h}
 async function loadCx(k){const X=cx(),t=window.triCoach;
   try{if(k==="ov")X.ov=await t.overview();else if(k==="contracts")X.contracts=await t.contracts();else if(k==="inv")X.inv=await t.invoices(X.yr);
-    else if(k==="seller")X.seller=await t.seller();else if(k==="links")X.links=await t.payLinks()}
-  catch(e){X[k==="inv"?"inv":k]=X[k==="inv"?"inv":k]||(k==="seller"||k==="links"?{}:[]);toast("Laden fehlgeschlagen")}
+    else if(k==="seller")X.seller=await t.seller();else if(k==="links")X.links=await t.payLinks();else if(k==="stats")X.stats=await t.stats()}
+  catch(e){X[k==="inv"?"inv":k]=X[k==="inv"?"inv":k]||(k==="seller"||k==="links"||k==="stats"?{}:[]);toast("Laden fehlgeschlagen")}
   reCoach()}
 function need(k){const X=cx(),key=k==="inv"?"inv":k;if(X[key]===undefined){X[key]=null;loadCx(k);return false}return X[key]!==null}
+function renderVisitors(){
+  if(!need("stats"))return`<div class="tag" style="margin-top:12px">Lade Besucherzahlen …</div>`;
+  const st=cx().stats||{},T=st.totals||[];
+  const n=(ev,pg,f)=>T.filter(x=>x.event===ev&&(!pg||x.page===pg)).reduce((s,x)=>s+(+x[f]||0),0);
+  const rows=[["Coaching-Seite aufgerufen","view","coaching"],["Anmeldeformular begonnen","form","coaching"],["Coaching-Anmeldung abgeschickt","signup","coaching"],
+    ["Installations-Anleitung aufgerufen","view","install"],["App installiert","install","app"],["Login-Seite aufgerufen","view","login"]];
+  const cols=[["heute","Heute"],["tage7","7 Tage"],["tage30","30 Tage"],["gesamt","Gesamt"]];
+  let h=`<div class="card" style="margin-top:10px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem">
+    <tr><th style="text-align:left;padding:4px 6px 4px 0"></th>${cols.map(c=>`<th style="text-align:right;padding:4px">${c[1]}</th>`).join("")}</tr>
+    ${rows.map(([l,ev,pg])=>`<tr><td style="padding:6px 6px 6px 0;border-top:1px solid rgba(0,0,0,.08)">${l}</td>${cols.map(c=>`<td class="num" style="text-align:right;padding:6px 4px;border-top:1px solid rgba(0,0,0,.08)">${n(ev,pg,c[0])}</td>`).join("")}</tr>`).join("")}
+    </table></div>`;
+  const D=st.days||[];
+  if(D.length)h+=`<h3 class="sectiontitle">Letzte 14 Tage</h3><div class="card" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.85rem">
+    <tr><th style="text-align:left;padding:4px 6px 4px 0">Tag</th><th style="text-align:right;padding:4px">Seite</th><th style="text-align:right;padding:4px">Formular</th><th style="text-align:right;padding:4px">Anmeldung</th><th style="text-align:right;padding:4px">Installiert</th></tr>
+    ${D.map(d=>`<tr><td style="padding:5px 6px 5px 0">${new Date(d.d+"T12:00").toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"})}</td><td class="num" style="text-align:right;padding:5px 4px">${d.coaching}</td><td class="num" style="text-align:right;padding:5px 4px">${d.form}</td><td class="num" style="text-align:right;padding:5px 4px">${d.signup}</td><td class="num" style="text-align:right;padding:5px 4px">${d.install}</td></tr>`).join("")}</table></div>`;
+  const Q=st.sources||[];const qn={direkt:"Direkt (z. B. WhatsApp, kopierter Link)",intern:"Aus der App / Install-Seite",empfehlung:"Empfehlungslink",wa:"WhatsApp",insta:"Instagram",ig:"Instagram",fb:"Facebook",li:"LinkedIn"};
+  if(Q.length)h+=`<h3 class="sectiontitle">Woher (Coaching-Seite, 30 Tage)</h3><div class="card">${Q.map(x=>`<div class="row between" style="padding:3px 0"><span>${esc(qn[x.src]||x.src)}</span><b class="num">${x.n}</b></div>`).join("")}</div>`;
+  h+=`<p class="tag" style="margin:10px 0 0">Anonym gezählt, ohne Cookies, Namen oder Geräte-Kennung. Wer angemeldet ist (du, deine Athleten), wird nicht mitgezählt. Neu laden zählt als neuer Aufruf. „Installiert“ zählt jedes Gerät einmal beim ersten Öffnen vom Startbildschirm.<br>Tipp: Hänge an deine Links eine Quelle an, dann siehst du oben, was wirkt, z. B. <b>…/coaching.html?src=wa</b> für den WhatsApp-Status oder <b>?src=insta</b> für Instagram.</p>
+    <div class="btns"><button class="btn ghost" type="button" data-cx="tab" data-t="besucher">Aktualisieren</button></div>`;
+  return h}
 function renderCoachAthletes(){
   const co=S.coach,X=cx();const link=co.code?appBase()+"?code="+encodeURIComponent(co.code):"";
   let h=`<div class="card" style="margin-top:10px"><div class="row between"><span>Einladungscode</span><b class="num">${co.code?esc(co.code):"–"}</b></div>
@@ -2046,7 +2067,7 @@ function testWorkout(k){const id="w"+uid(),s=S.settings;
 
 // ---- Klicks im Coach-Bereich und auf den Athleten-Karten ----
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]");if(!b)return;const a=b.dataset.cx,X=cx();
-  if(a==="tab"){X.tab=b.dataset.t;render();window.scrollTo(0,0)}
+  if(a==="tab"){X.tab=b.dataset.t;if(X.tab==="besucher")X.stats=undefined;render();window.scrollTo(0,0)}
   else if(a==="tests")testSheet();
   else if(a==="gocoach"){S.view="coach";render();window.scrollTo(0,0)}
   else if(a==="ci")checkinSheet(b.dataset.w);
