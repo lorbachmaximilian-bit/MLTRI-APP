@@ -295,6 +295,15 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
 .avrow{display:flex;align-items:center;gap:8px;margin:6px 0}.avrow b{width:96px;font-size:.78rem;flex:none}.avrow div{display:flex;flex-wrap:wrap;gap:5px}.sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}.sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface) inset}
 .rctl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}.rctl .btn{padding:12px 4px}
 .sectiontitle{font-size:.95rem;margin:18px 2px 8px}
+.rflag{border:0;background:var(--gold-soft);color:var(--ink);border-radius:8px;padding:3px 8px;font-size:.75rem;font-weight:600;margin:0 0 6px}
+.rcd{margin-bottom:12px;cursor:pointer;border-left:4px solid var(--gold)}.rli{cursor:pointer}
+.rprio{display:inline-block;font-size:.65rem;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--gold);color:#1d1600}.rprio.pB{background:var(--z1);color:#10241a}.rprio.pC{background:var(--line);color:var(--ink)}
+.rsum{text-align:center}.rbig{display:block!important;font-family:Poppins,sans-serif;font-size:2rem;font-weight:700;margin:2px 0}
+.rbar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:10px 0 6px;gap:2px}.rbar i{display:block;min-width:3px}
+.rsplit{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:.75rem}
+.rgoal{margin-top:10px;font-size:.82rem;border-radius:10px;padding:8px}.rgoal.ok{background:var(--green-soft)}.rgoal.no{background:var(--gold-soft)}
+.rsplits{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:.75rem;color:var(--ink-soft)}.rsplits b{color:var(--ink)}
+.rck{cursor:pointer}.rck.on span{color:var(--ink-soft);text-decoration:line-through}
 .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
 .seg button{flex:1;border:0;background:none;border-radius:8px;padding:7px;font-size:.8rem;font-weight:600;color:var(--ink-soft)}
 .seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
@@ -810,6 +819,7 @@ async function connect(){
   db.collection("health").onSnapshot(q=>{S.health=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("sessfb").onSnapshot(q=>{S.sfb=new Map(q.docs.map(d=>[d.id,d.data()]));render();fbRefresh()},()=>{});
   db.collection("morning").onSnapshot(q=>{S.morning=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
+  db.collection("race").onSnapshot(q=>{S.races=new Map(q.docs.map(d=>[d.id,{...d.data(),id:d.id}]));render()},()=>{});
   db.collection("mcheck").onSnapshot(q=>{S.mcheck=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("chat").onSnapshot(q=>{S.chat=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("chatread").onSnapshot(q=>{S.chatread=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
@@ -1042,6 +1052,7 @@ function render(){
   else if(S.view==="log")m.innerHTML=renderLog();
   else if(S.view==="nutrition")m.innerHTML=renderNutrition();
   else if(S.view==="coach")m.innerHTML=renderCoach();
+  else if(S.view==="race")m.innerHTML=renderRace();
   else if(S.view==="chat")m.innerHTML=renderChat();
   else m.innerHTML=renderProfile();
 }
@@ -1056,7 +1067,7 @@ function renderPlan(){
     const lm=S.log.filter(e=>e.date===key).reduce((a,e)=>a+(+e.dur||0),0);
     days.push({dt,key,ss,dk,dm,lm})}
   const doneM=days.reduce((a,x)=>a+x.lm,0);
-  let h=iso(mondayOf(new Date()))===iso(ws)?morningCard()+paCard():"";
+  let h=iso(mondayOf(new Date()))===iso(ws)?morningCard()+paCard()+raceCountdownCard():"";
   h+=`<div class="weeknav"><button class="iconbtn" data-act="wprev" aria-label="Vorwoche">‹</button>
     <h2>${fmtDate(ws)} – ${fmtDate(we)}${we.getFullYear()}</h2>
     <button class="iconbtn" data-act="wnext" aria-label="Nächste Woche">›</button></div>
@@ -1065,7 +1076,7 @@ function renderPlan(){
     <div class="stat"><b class="num">${d}/${n}</b><span>erledigt · ${keys} Key</span></div></div>`;
   if(iso(mondayOf(new Date()))!==iso(ws))h+=`<button class="add" style="margin:-4px 0 12px" data-act="wtoday">Zur aktuellen Woche</button>`;
   days.forEach((x,i)=>{
-    h+=`<section class="day${x.key===today?" today":""}"><div class="dayhead"><h3>${WDL[i]} ${fmtDate(x.dt)}</h3>${x.key===today?'<span class="today-pill">heute</span>':""}
+    h+=`<section class="day${x.key===today?" today":""}"><div class="dayhead"><h3>${WDL[i]} ${fmtDate(x.dt)}</h3>${x.key===today?'<span class="today-pill">heute</span>':""}${raceDayFlags(x.key)}
       <span class="meta num">${x.lm?"✓ "+fmtDur(x.lm)+" · ":""}${x.ss.length?fmtDur(x.dm)+" geplant · "+fmtK(x.dk)+" kcal":"Ruhetag"}</span></div>
       ${(()=>{const n=dayNutrition(x.key);return `<button class="nchip t-${n.cls}" data-act="nut" data-date="${x.key}">${n.type} · Essen ›</button>`})()}`;
     x.ss.forEach(s=>{const k=sessKcal(s),mi=sessMin(s);
@@ -1487,6 +1498,7 @@ function renderProfile(){
   </form>
   ${(()=>{const pend=pendingTests(),due=["bike","run","swim"].filter(testDue).map(x=>SPORTS[x]);
     return `<div class="card" style="margin-top:10px${pend.length?";border-color:var(--gold)":""}"><div class="row between"><span><b>${pend.length?"Testergebnis bereit":"Leistungstest"}</b><br><span class="tag">${pend.length?`${esc(TESTS[pend[0].k].t)} vom ${fmtDate(parseIso(pend[0].e.date))} auswerten und Zonen aktualisieren`:"Geführt: FTP, Laufschwelle oder Schwimm-CSS testen, Zonen aktualisieren sich danach"}${!pend.length&&due.length?` · fällig: ${due.join(", ")}`:""}</span></span><button class="btn sm${pend.length?" gold":""}" type="button" data-cx="tests">${pend.length?"Auswerten":"Starten"}</button></div></div>`})()}
+  ${raceProfileCard()}
   ${[["bike",`Radzonen bei FTP ${s.ftp} W`],["run",`Laufzonen bei Schwelle ${pace(s.runThr)}/km`],["swim",`Schwimmzonen bei CSS ${s.css||"1:40 (Annahme)"}/100 m`]].map(([sp,t])=>`<h3 class="sectiontitle">${t}</h3>
   <div class="card"><div class="list">${zoneRows(sp,s).map(([n,v],i)=>`<div class="row between"><span class="row"><i style="width:12px;height:12px;border-radius:3px;background:var(--z${i+1})"></i>${esc(n)}</span><span class="num">${esc(v)}${zoneUnit(sp)}</span></div>`).join("")}</div></div>`).join("")}
   <h3 class="sectiontitle">FTP-Verlauf</h3>
@@ -2775,6 +2787,238 @@ function testWorkout(k){const id="w"+uid(),s=S.settings;
     {kind:"repeat",count:4,steps:[{kind:"step",type:"active",dist:50,off:4,rest:20,note:"steigernd"}]},
     {kind:"step",type:"active",dist:400,off:1,rest:300,note:"400 m TEST all-out, Zeit merken"},{kind:"step",type:"rest",dist:200,off:5,rest:30,note:"locker"},
     {kind:"step",type:"active",dist:200,off:1,rest:60,note:"200 m TEST all-out, Zeit merken"},{kind:"step",type:"cooldown",dist:200,off:5,rest:0,note:"ausschwimmen"}]}}
+
+// ---------- Wettkampf-Planer: Zielzeit, Pacing, Verpflegung, Wechselzonen-Checkliste ----------
+// race/<id>: {id,name,date,prio:"A"|"B"|"C",dist:"sprint"|"olympic"|"half"|"full"|"custom",swim,bike,run (km),bikeHm,runHm,temp (°C),
+//   wetsuit,ow (Freiwasser),bikeType:"tt"|"clip"|"road",watts (optional, sonst berechnet),t1,t2 (Sek.),goal ("h:mm"),
+//   carbH (g/h Rad, optional),gelG,bottleG,bottleMl,salty,check:{key:true},extra:[Text],notes}
+const RD={sprint:{l:"Sprint",s:.75,b:20,r:5,t1:150,t2:90},olympic:{l:"Olympische Distanz",s:1.5,b:40,r:10,t1:180,t2:120},
+  half:{l:"Mitteldistanz",s:1.9,b:90,r:21.1,t1:270,t2:180},full:{l:"Langdistanz",s:3.8,b:180,r:42.2,t1:420,t2:300},custom:{l:"Eigene Strecken",s:1.5,b:40,r:10,t1:180,t2:120}};
+const RBIKE={tt:["Triathlonrad / Zeitfahrrad",.27],clip:["Rennrad mit Aufsatzlenker",.30],road:["Rennrad ohne Aufsatz",.34]};
+const RPRIO={A:"A · Saisonziel",B:"B · wichtig",C:"C · Training"};
+function rInterp(tab,x){if(x<=tab[0][0])return tab[0][1];for(let i=1;i<tab.length;i++)if(x<=tab[i][0]){const[a,b]=tab[i-1],[c,d]=tab[i];return b+(d-b)*(x-a)/(c-a)}return tab[tab.length-1][1]}
+function rHMS(sec){sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?h+":"+pad(m)+":"+pad(s):m+":"+pad(s)}
+function rHM(sec){sec=Math.round(sec/60)*60;return Math.floor(sec/3600)+":"+pad(Math.floor(sec%3600/60))+" h"}
+function rMS(sec){sec=Math.round(sec);return Math.floor(sec/60)+":"+pad(sec%60)}
+function rParseMS(v,def){const m=String(v||"").trim().match(/^(\d+):(\d{1,2})$/);return m?(+m[1]*60+ +m[2]):(v!==""&&v!=null&&!isNaN(+v)?+v*60:def)}
+function rParseHM(v){const m=String(v||"").trim().match(/^(\d+)[:.](\d{2})(?::(\d{2}))?$/);return m?(+m[1]*3600+ +m[2]*60+(+m[3]||0)):0}
+function rDays(r){return Math.round((parseIso(r.date).getTime()-parseIso(iso(new Date())).getTime())/864e5)}
+function rKm(n){return (+n).toLocaleString("de-DE",{maximumFractionDigits:2})}
+// Physik Rad: Leistung → Durchschnittstempo (Luftwiderstand, Rollwiderstand, Höhenmeter)
+function rBikeV(P,r,km){const s=S.settings,m=(+s.weight||70)+9,g=9.81,cda=(RBIKE[r.bikeType]||RBIKE.tt)[1],T=r.temp!=null&&r.temp!==""?+r.temp:20,
+    rho=1.225*288.15/(273.15+T),D=km*1000,hm=(+r.bikeHm||0)*.7,Pw=P*.975;
+  const need=v=>D*(.5*rho*cda*v*v+.004*m*g)+m*g*hm-Pw*D/v;let lo=2,hi=25;
+  for(let i=0;i<60;i++){const mid=(lo+hi)/2;if(need(mid)>0)hi=mid;else lo=mid}return(lo+hi)/2}
+function rBikeP(v,r,km){const s=S.settings,m=(+s.weight||70)+9,g=9.81,cda=(RBIKE[r.bikeType]||RBIKE.tt)[1],T=r.temp!=null&&r.temp!==""?+r.temp:20,
+    rho=1.225*288.15/(273.15+T),D=km*1000,hm=(+r.bikeHm||0)*.7;
+  return(D*(.5*rho*cda*v*v+.004*m*g)+m*g*hm)*v/D/.975}
+const R_IF=[[.5,.92],[1.1,.87],[2.5,.79],[5,.71],[7,.68]];
+function raceCalc(r){
+  const s=S.settings,ftp=+s.ftp||200,wt=+s.weight||70,d=RD[r.dist]||RD.custom,sw=+r.swim||0,bk=+r.bike||0,rn=+r.run||0,T=r.temp!=null&&r.temp!==""?+r.temp:20;
+  const out={warn:[]};
+  // Schwimmen: CSS + Aufschlag je nach Strecke, Freiwasser +4 s, Neo −6 s pro 100 m
+  const css=cssSec();if(!String(s.css||"").trim())out.warn.push("Keine CSS im Profil, gerechnet mit 1:40/100 m.");
+  const sp=css+rInterp([[.4,2],[.75,3],[1.5,5],[1.9,7],[3.8,11]],sw)+(r.ow!==false?4:0)-(r.wetsuit?6:0);
+  out.swim={pace:sp,t:sw*10*sp};
+  // Rad: Intensität (IF) passend zur Fahrzeit, Tempo aus Physik
+  let IF=.8,P=0,v=8,h=bk/30;
+  if(+r.watts>0){P=+r.watts;v=rBikeV(P,r,bk);h=bk/(v*3.6);IF=P/ftp}
+  else for(let i=0;i<8;i++){IF=rInterp(R_IF,h);P=IF*ftp;v=rBikeV(P,r,bk);h=bk/(v*3.6)}
+  if(T>26&&!(+r.watts>0)){P*=1-(T-26)*.01;v=rBikeV(P,r,bk);h=bk/(v*3.6);IF=P/ftp}
+  const cap={sprint:1.15,olympic:1.12,half:1.1,full:1.07}[r.dist]||1.1;
+  out.bike={P:Math.round(P),IF,v:v*3.6,t:bk?bk/(v*3.6)*3600:0,tss:Math.round(IF*IF*h*100),lo:Math.round(P*.97),hi:Math.round(P*1.03),cap:Math.round(P*cap),wkg:P/wt};
+  if(bk&&IF>rInterp(R_IF,h)+.04)out.warn.push("Dein Wattziel liegt deutlich über dem, was man für diese Fahrzeit empfiehlt. Der Lauf leidet sonst stark.");
+  // Laufen: Anteil der Schwellen-Geschwindigkeit nach Radvorbelastung, Hitze und Höhenmeter
+  let frac=rInterp([[3,.99],[5,.97],[10,.93],[21.1,.86],[42.2,.76]],rn);
+  if(T>18)frac*=1-(T-18)*.006;
+  const rv=(+s.runThr||12)*frac,rt=rn?rn/rv*3600+(+r.runHm||0)*.8:0;
+  out.run={v:rv,pace:rn?rt/rn:0,t:rt,frac};
+  const t1=r.t1!=null&&r.t1!==""?+r.t1:d.t1,t2=r.t2!=null&&r.t2!==""?+r.t2:d.t2;out.t1=t1;out.t2=t2;
+  out.total=out.swim.t+t1+out.bike.t+t2+out.run.t;out.lo=out.total*.965;out.hi=out.total*1.05;
+  // Ziel: was wäre nötig?
+  const goal=rParseHM(r.goal);if(goal){out.goal=goal;out.gap=goal-out.total;
+    if(out.gap<0&&bk){const bt=out.bike.t+out.gap;if(bt>0){const nv=bk*1000/bt;out.needP=Math.round(rBikeP(nv,r,bk));out.needIF=out.needP/ftp}
+      const rt2=out.run.t+out.gap;if(rn&&rt2>0)out.needPace=rt2/rn}}
+  // Verpflegung
+  const dist=r.dist==="custom"?(out.total<5400?"sprint":out.total<12600?"olympic":out.total<25200?"half":"full"):r.dist;out.fd=dist;
+  const bh=out.bike.t/3600,rh=out.run.t/3600;
+  const recB={sprint:bh>.6?30:0,olympic:60,half:80,full:90}[dist],recR={sprint:0,olympic:30,half:60,full:60}[dist];
+  const carbB=+r.carbH>0?+r.carbH:recB;const fl=Math.round(Math.min(1000,Math.max(400,500+(T-15)*25))/50)*50,na=r.salty?1000:600;
+  const gelG=+r.gelG||25,botG=r.bottleG!=null&&r.bottleG!==""?+r.bottleG:60,botMl=+r.bottleMl||750;
+  const bCarbs=Math.round(carbB*bh),bFluid=Math.round(fl*bh);
+  const bottles=bh?Math.max(1,Math.round(bFluid/botMl)):0,bGels=Math.max(0,Math.round((bCarbs-bottles*botG)/gelG));
+  const rCarbs=Math.round(recR*rh),rGels=rCarbs?Math.max(1,Math.round(rCarbs/gelG)):0;
+  out.fuel={recB,carbB,recR,fl,na,gelG,botG,botMl,bCarbs,bFluid,bottles,bGels,rCarbs,rGels,
+    load:{sprint:0,olympic:1,half:2,full:2}[dist],loadG:{sprint:0,olympic:7,half:9,full:10}[dist]*wt,
+    bfG:Math.round(({sprint:1,olympic:1.5,half:2,full:2.5}[dist])*wt/10)*10,caf:Math.round(wt*3/10)*10};
+  return out}
+function rFuelTimeline(r,c){const f=c.fuel,ev=[],bs=c.swim.t+c.t1,bt=c.bike.t,v=c.bike.v;
+  if(bt){const slots=[];for(let t=1200;t<=bt-600;t+=1200)slots.push({t,gel:0});if(!slots.length)slots.push({t:Math.max(300,bt/2),gel:0});
+    for(let i=0;i<f.bGels;i++){const t=900+Math.max(0,bt-1500)*(i+.5)/f.bGels;let k=0;slots.forEach((s,j)=>{if(Math.abs(s.t-t)<Math.abs(slots[k].t-t))k=j});
+      if(slots[k].gel){const j=slots.findIndex((s,x)=>!s.gel&&Math.abs(x-k)<=2);if(j>=0)k=j}slots[k].gel++}
+    const ml=Math.round(f.fl/3/25)*25;slots.forEach(s=>ev.push({t:s.t,w:(s.gel?`${s.gel>1?s.gel+" Gels":"1 Gel"} (${f.gelG} g KH) + `:"")+`ca. ${ml} ml trinken${f.botG?" aus der KH-Flasche":""}`}))}
+  const out=ev.map(e=>({rt:bs+e.t,lab:`Rad ${rMS(e.t/60)} h · km ${Math.round(e.t/3600*v)}`,w:e.w}));
+  if(c.run.t&&f.rGels){const rs=bs+bt+c.t2,n=f.rGels,span=c.run.t-900;
+    for(let i=0;i<n;i++){const t=600+span*(i+.5)/n;out.push({rt:rs+t,lab:`Lauf km ${Math.max(1,Math.round(t/c.run.pace))}`,w:`1 Gel (${f.gelG} g KH) mit Wasser an der Verpflegung`})}}
+  return out}
+// Checkliste: [Gruppe, [[key, Text, Bedingung?]]]
+function rChecklist(r,c){const f=c.fuel,w=r.wetsuit,hot=(r.temp!=null&&r.temp!==""?+r.temp:20)>=20,long=c.fd==="half"||c.fd==="full";
+  const g=[["Vorabend",[["unterl","Startunterlagen abholen, Startnummer ans Startnummernband"],["checkin","Rad einchecken (falls am Vortag), Beutel richtig beschriftet",long],
+      ["akku","Akkus laden: Uhr, Radcomputer, elektrische Schaltung, Wattmesser"],["verpf",`Verpflegung vorbereiten: ${f.bGels+f.rGels+(c.fd!=="sprint"?1:0)} Gels, ${f.bottles} Flasche${f.bottles===1?"":"n"} à ${f.botMl} ml${f.botG?` mit ${f.botG} g KH`:""}`],
+      ["wecker",`Wecker stellen: Frühstück 3 h vor dem Start`],["route","Strecke und Wechselzone im Plan ansehen: Ein- und Ausgänge, Aufstiegslinie"]]],
+    ["Rennmorgen",[["fruehst",`Frühstück: ca. ${f.bfG} g Kohlenhydrate, leicht verdaulich, wenig Fett und Ballaststoffe`],["chip","Zeitmessungs-Chip an den linken Knöchel"],
+      ["luft","Reifendruck prüfen, Flaschen und Gels ans Rad"],["aufbau","Wechselplatz aufbauen und die Wege Schwimm-Ausstieg → Rad → Rad-Ausgang einmal ablaufen"],
+      ["wc","Toilette rechtzeitig (Schlangen!)"],["einschw","Einschwimmen oder 10 min locker mobilisieren"],["gelstart","15 min vor dem Start: 1 Gel mit etwas Wasser",c.fd!=="sprint"]]],
+    ["Schwimmen",[["neo","Neoprenanzug + Gleitcreme an Hals und Nacken",w],["kappe","Badekappe vom Veranstalter"],["brille","Schwimmbrille + Ersatzbrille (getönt bei Sonne)"],
+      ["posit","Startposition passend zu deinem Tempo wählen"]]],
+    ["Wechselzone 1",[["helm","Helm mit offenem Kinnriemen auf dem Lenker, Sonnenbrille im Helm"],["schuhe","Radschuhe am Rad eingeklickt oder am Platz"],
+      ["handtuch","Kleines Handtuch für die Füße"],["helmzu","Merksatz: erst Helm zu, dann Rad nehmen"],["neoaus","Neo im Laufen bis zur Hüfte runter",w]]],
+    ["Rad",[["flasch",`${f.bottles} Flasche${f.bottles===1?"":"n"} gefüllt, ${f.bGels} Gels griffbereit`],["panne","Ersatzschlauch oder Pannenspray, CO₂-Kartusche, Reifenheber"],
+      ["watt",`Radcomputer zeigt Watt: Ziel ${c.bike.lo}–${c.bike.hi} W`],["windsch","Windschatten-Regeln: Abstand halten, Überholen zügig"]]],
+    ["Wechselzone 2",[["laufsch","Laufschuhe mit Schnellschnürung, Socken optional"],["kappe2",hot?"Kappe oder Visor, Sonnenbrille":"Kappe oder Visor"],
+      ["gels2",`${f.rGels} Gel${f.rGels===1?"":"s"} für den Lauf`,f.rGels>0],["nummer","Startnummer nach vorn drehen"],["abst","Vor der Abstiegslinie absteigen"]]],
+    ["Laufen",[["sonne","Sonnencreme schon am Morgen",hot],["vaseline","Vaseline gegen Scheuern (Füße, Achseln)",long],["uhr","Uhr auf Laufen umschalten (oder Multisport läuft weiter)"]]],
+    ["Nach dem Rennen",[["wechsel","Trockene Wechselkleidung"],["recov","Recovery: Kohlenhydrate + Eiweiß, z. B. Kakao und Brötchen"],["abhol","Rad und Beutel abholen, Chip abgeben"]]]];
+  const out=g.map(([t,items])=>[t,items.filter(x=>x[2]!==false).map(x=>[x[0],x[1]])]);
+  if((r.extra||[]).length)out.push(["Eigene Punkte",r.extra.map((x,i)=>["x"+i,x])]);
+  return out}
+function rp(){return S.rp||(S.rp={tab:"pace"})}
+function raceNext(days){const t=iso(new Date());return [...(S.races||new Map()).values()].filter(r=>r.date>=t&&rDays(r)<=days).sort((a,b)=>a.date.localeCompare(b.date))[0]}
+function raceDayFlags(date){return [...(S.races||new Map()).values()].filter(r=>r.date===date).map(r=>`<button class="rflag" data-rp="open" data-id="${esc(r.id)}">🏁 ${esc(r.name)}</button>`).join("")}
+function raceCountdownCard(){const r=raceNext(84);if(!r)return"";const c=raceCalc(r),n=rDays(r);
+  return`<div class="card rcd" data-rp="open" data-id="${esc(r.id)}"><div class="row between"><span><b>🏁 ${esc(r.name)}</b><br><span class="tag">${n===0?"heute":n===1?"morgen":"in "+n+" Tagen"} · ${esc((RD[r.dist]||RD.custom).l)}</span></span>
+    <span style="text-align:right"><b class="num">${rHM(c.total)}</b><br><span class="tag">Prognose ›</span></span></div></div>`}
+function raceProfileCard(){const n=(S.races||new Map()).size;
+  return`<div class="card" style="margin-top:10px"><div class="row between"><span><b>Wettkampf-Planer</b><br><span class="tag">Zielzeit, Pacing, Verpflegung und Checkliste für die Wechselzone${n?` · ${n} Wettkampf${n>1?"e":""}`:""}</span></span><button class="btn sm" type="button" data-rp="list">Öffnen</button></div></div>`}
+function renderRace(){const X=rp(),r=X.id&&S.races&&S.races.get(X.id);
+  if(!r){X.id=null;const t=iso(new Date()),all=[...(S.races||new Map()).values()],up=all.filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date)),past=all.filter(x=>x.date<t).sort((a,b)=>b.date.localeCompare(a.date));
+    const item=x=>{const c=raceCalc(x),n=rDays(x);return`<div class="card rli" data-rp="open" data-id="${esc(x.id)}"><div class="row between"><span><b>${esc(x.name)}</b> <span class="rprio p${esc(x.prio||"A")}">${esc(x.prio||"A")}</span><br>
+      <span class="tag">${parseIso(x.date).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric"})} · ${esc((RD[x.dist]||RD.custom).l)}${n>=0?` · ${n===0?"heute":"in "+n+" Tagen"}`:""}</span></span>
+      <span style="text-align:right"><b class="num">${rHM(c.total)}</b><br><span class="tag">Prognose</span></span></div></div>`};
+    return`<div class="row between" style="margin-bottom:10px"><button class="btn ghost sm" type="button" data-rp="back">‹ Profil</button><h2 style="font-size:1.05rem;flex:1;text-align:center">Wettkampf-Planer</h2><button class="btn sm" type="button" data-rp="new">+ Neu</button></div>
+      ${up.length?`<div class="list">${up.map(item).join("")}</div>`:`<div class="card"><b>Noch kein Wettkampf eingetragen.</b><p class="tag" style="margin:6px 0 10px">Trag deinen nächsten Wettkampf ein. Die App rechnet aus deinen Profilwerten (FTP, Laufschwelle, CSS, Gewicht) eine Zielzeit, dein Pacing für jede Disziplin, einen Verpflegungsplan und eine Checkliste für die Wechselzone.</p><button class="btn" type="button" data-rp="new">Wettkampf anlegen</button></div>`}
+      ${past.length?`<h3 class="sectiontitle">Vergangene Wettkämpfe</h3><div class="list">${past.map(item).join("")}</div>`:""}`}
+  const c=raceCalc(r),n=rDays(r),d=RD[r.dist]||RD.custom;
+  const tabs=[["pace","Zeit & Pacing"],["fuel","Verpflegung"],["check","Checkliste"]];
+  let h=`<div class="row between" style="margin-bottom:10px"><button class="btn ghost sm" type="button" data-rp="list">‹ Alle</button><h2 style="font-size:1.05rem;flex:1;text-align:center">${esc(r.name)}</h2><button class="btn ghost sm" type="button" data-rp="edit">Bearbeiten</button></div>
+    <p class="tag" style="text-align:center;margin:-4px 0 10px">${parseIso(r.date).toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})} · ${esc(d.l)} · ${rKm(r.swim)} / ${rKm(r.bike)} / ${rKm(r.run)} km${n>=0?` · ${n===0?"heute!":n===1?"morgen":"noch "+n+" Tage"}`:""}</p>
+    <div class="card rsum"><div class="tag">Zielzeit-Prognose</div><div class="rbig num">${rHMS(c.total)}</div><div class="tag">realistische Spanne ${rHM(c.lo)} bis ${rHM(c.hi)}</div>
+      <div class="rbar">${[["swim",c.swim.t,"Schwimmen"],["other",c.t1,"T1"],["bike",c.bike.t,"Rad"],["other",c.t2,"T2"],["run",c.run.t,"Laufen"]].map(([k,t,l])=>t?`<i style="flex:${t};background:var(--${k})" title="${l}"></i>`:"").join("")}</div>
+      <div class="rsplit num"><span>🏊 ${rHMS(c.swim.t)}</span><span>T1 ${rMS(c.t1)}</span><span>🚴 ${rHMS(c.bike.t)}</span><span>T2 ${rMS(c.t2)}</span><span>🏃 ${rHMS(c.run.t)}</span></div>
+      ${c.goal?`<div class="rgoal ${c.gap>=0?"ok":"no"}">${c.gap>=0?`Dein Ziel ${rHM(c.goal)} passt: ${rHMS(c.gap)} Puffer.`:`Dein Ziel ${rHM(c.goal)}: es fehlen ${rHMS(-c.gap)}.`+(c.needP?` Allein auf dem Rad wären dafür ca. ${c.needP} W nötig (${Math.round(c.needIF*100)} % FTP)${c.needIF>rInterp(R_IF,c.bike.t/3600)+.04?", das ist zu viel für einen guten Lauf":""}.`:"")+(c.needPace?` Allein beim Laufen bräuchtest du ${rMS(c.needPace)}/km.`:"")}</div>`:""}
+      ${c.warn.map(w=>`<div class="tag" style="color:var(--danger);margin-top:6px">${esc(w)}</div>`).join("")}</div>
+    <div class="seg ctabs" style="margin:12px 0">${tabs.map(([k,l])=>`<button type="button" data-rp="tab" data-t="${k}" class="${X.tab===k?"on":""}">${l}</button>`).join("")}</div>`;
+  if(X.tab==="fuel")h+=raceFuelHtml(r,c);else if(X.tab==="check")h+=raceCheckHtml(r,c);else h+=racePaceHtml(r,c);
+  h+=`<p class="tag" style="margin:14px 2px 0">Die Prognose ist ein Richtwert aus deinen Profilwerten, Strecke, Höhenmetern und Temperatur. Wind, Strömung und Tagesform sind nicht eingerechnet. Neue Testwerte im Profil aktualisieren alles automatisch.</p>`;
+  return h}
+function racePaceHtml(r,c){const s=S.settings,sw=+r.swim,bk=+r.bike,rn=+r.run;let h="";
+  if(sw){const p=c.swim.pace,sp=[];for(let m=500;m<sw*1000;m+=500)sp.push(`<span>${fmtK(m)} m <b>${rHMS(p*m/100)}</b></span>`);
+    h+=`<h3 class="sectiontitle">🏊 Schwimmen · ${rMS(p)}/100 m</h3><div class="card"><div class="list">
+      <div><b>Start:</b> die ersten 100 bis 200 m zügig (etwa ${rMS(cssSec())}/100 m), um freies Wasser zu finden. Danach bewusst ins Renntempo zurück.</div>
+      <div><b>Renntempo:</b> ${rMS(p)}/100 m${r.wetsuit?" mit Neo":""}${r.ow!==false?" im Freiwasser":""}. Lang und ruhig ziehen, Beine nur leicht.</div>
+      <div><b>Orientierung:</b> alle 6 bis 8 Züge nach vorn schauen. Wasserschatten hinter schnelleren Schwimmern spart Kraft.</div>
+      <div><b>Letzte 200 m:</b> Beine stärker einsetzen, damit die Beine für den Weg zum Rad wach sind.</div></div>
+      ${sp.length?`<div class="rsplits num">${sp.join("")}</div>`:""}</div>`}
+  if(bk){const b=c.bike,third=bk/3;
+    h+=`<h3 class="sectiontitle">🚴 Rad · ${b.lo}–${b.hi} W</h3><div class="card"><div class="stats" style="margin-bottom:10px">
+      <div class="stat"><b class="num">${b.P} W</b><span>Ziel (Normalized Power) · ${Math.round(b.IF*100)} % FTP</span></div><div class="stat"><b class="num">${f1(b.v)} km/h</b><span>erwarteter Schnitt · ${rHMS(b.t)}</span></div>
+      <div class="stat"><b class="num">${b.wkg.toFixed(2)} W/kg</b><span>bei ${esc(s.weight)} kg</span></div><div class="stat"><b class="num">${b.tss}</b><span>TSS${c.fd==="half"&&b.tss>300||c.fd==="full"&&b.tss>320?" · hoch für einen guten Lauf":""}</span></div></div>
+      <div class="list"><div><b>Km 0 bis ${Math.round(Math.min(third,bk*.2))}:</b> ${Math.round(b.P*.92)}–${Math.round(b.P*.96)} W. Puls nach dem Schwimmen beruhigen, trinken, ankommen.</div>
+      <div><b>Hauptteil:</b> ${b.lo}–${b.hi} W, gleichmäßig. Trittfrequenz 85 bis 95.</div>
+      <div><b>Anstiege:</b> höchstens ${b.cap} W. Lieber kleiner Gang als Spitzen, die später beim Laufen fehlen.</div>
+      <div><b>Abfahrten und Rückenwind:</b> weitertreten, solange es Tempo bringt, sonst aero rollen und essen.</div>
+      <div><b>Letzte 5 bis 10 km:</b> ${Math.round(b.P*.9)}–${Math.round(b.P*.95)} W, Beine lockern, letztes Gel spätestens 15 min vor T2.</div></div>
+      <p class="tag" style="margin:10px 0 0">${esc((RBIKE[r.bikeType]||RBIKE.tt)[0])}${+r.bikeHm?` · ${fmtK(r.bikeHm)} Höhenmeter`:""}${+r.watts>0?" · Wattziel von dir festgelegt":" · Wattziel passend zur Fahrzeit berechnet"}</p></div>`}
+  if(rn){const p=c.run.pace,km=[];const step=rn>25?5:rn>8?2:1;for(let k=step;k<rn;k+=step)km.push(`<span>km ${k} <b>${rHMS(p*k)}</b></span>`);
+    const first=rn>=21?3:rn>=10?2:1;
+    h+=`<h3 class="sectiontitle">🏃 Laufen · ${rMS(p)}/km</h3><div class="card"><div class="list">
+      <div><b>Km 1 bis ${first}:</b> ${rMS(p+10)}–${rMS(p+5)}/km. Die Beine fühlen sich nach dem Rad schneller an, als du bist. Bremsen!</div>
+      <div><b>Hauptteil:</b> ${rMS(p-3)}–${rMS(p+3)}/km, kurze Schritte, aufrecht.${rn>=21?" An Verpflegungsstellen ruhig 10 bis 15 s gehen und sauber trinken.":""}</div>
+      <div><b>Letztes Drittel (ab km ${Math.round(rn*2/3)}):</b> wenn es läuft, Schritt für Schritt steigern. Ab ${rn>=21?"3":"1"} km vor dem Ziel alles geben.</div>
+      ${+r.temp>=24?`<div><b>Hitze:</b> an jeder Verpflegung Wasser über Kopf und Nacken, Eis in die Kappe. Das Tempo ist schon hitzebereinigt.</div>`:""}</div>
+      ${km.length?`<div class="rsplits num">${km.join("")}</div>`:""}
+      <p class="tag" style="margin:10px 0 0">${Math.round(c.run.frac*100)} % deiner Schwellengeschwindigkeit (${pace(s.runThr)}/km), angepasst an die Vorbelastung vom Rad${+r.runHm?` · ${fmtK(r.runHm)} Höhenmeter eingerechnet`:""}.</p></div>`}
+  h+=`<h3 class="sectiontitle">⏱ Wechsel</h3><div class="card"><div class="list"><div><b>T1 ${rMS(c.t1)}:</b> ${r.wetsuit?"Neo schon auf dem Weg bis zur Hüfte runter. ":""}Brille und Kappe in die Hand, Helm zu, Rad nehmen, hinter der Aufstiegslinie aufsteigen.</div>
+    <div><b>T2 ${rMS(c.t2)}:</b> vor der Linie absteigen, Rad einhängen, Helm erst danach ab, Schuhe, Startnummer nach vorn, Gels mitnehmen.</div></div></div>`;
+  return h}
+function raceFuelHtml(r,c){const f=c.fuel,wt=+S.settings.weight||70,tl=rFuelTimeline(r,c);
+  const total=f.bGels+f.rGels+(c.fd!=="sprint"?1:0);
+  return`<h3 class="sectiontitle">Vorher</h3><div class="card"><div class="list">
+    ${f.load?`<div><b>Kohlenhydrate laden:</b> ${f.load===1?"am Tag vor dem Rennen":"an den 2 Tagen vor dem Rennen"} ca. ${fmtK(Math.round(f.loadG/50)*50)} g pro Tag (${Math.round(f.loadG/wt)} g/kg). Reis, Nudeln, Weißbrot, Milchreis, Säfte. Wenig Ballaststoffe und Fett.</div>`:`<div><b>Am Vortag:</b> normal und kohlenhydratbetont essen, nichts Neues ausprobieren.</div>`}
+    <div><b>Frühstück, 3 h vor dem Start:</b> ca. ${f.bfG} g Kohlenhydrate, z. B. Weißbrot oder Brötchen mit Honig, Banane, Milchreis oder Saft. Dazu 500 ml trinken.</div>
+    ${c.fd!=="sprint"?`<div><b>15 min vor dem Start:</b> 1 Gel (${f.gelG} g) mit einem Schluck Wasser.</div>`:""}
+    <div><b>Koffein (nur wenn im Training getestet):</b> ca. ${f.caf} mg, also 3 mg/kg, 45 bis 60 min vor dem Start oder als Koffein-Gel in der zweiten Hälfte.</div></div></div>
+  <h3 class="sectiontitle">Unterwegs</h3><div class="stats">
+    <div class="stat"><b class="num">${f.carbB} g/h</b><span>Kohlenhydrate auf dem Rad${+r.carbH>0?" (dein Wert)":" (Empfehlung)"}</span></div>
+    <div class="stat"><b class="num">${f.recR} g/h</b><span>Kohlenhydrate beim Laufen</span></div>
+    <div class="stat"><b class="num">${f.fl} ml/h</b><span>Trinken bei ${r.temp!=null&&r.temp!==""?esc(r.temp):20} °C</span></div>
+    <div class="stat"><b class="num">${fmtK(Math.round(f.fl*f.na/1000/50)*50)} mg/h</b><span>Natrium${r.salty?" (salziger Schweiß)":""}</span></div></div>
+  <div class="card"><div class="list">
+    ${c.bike.t?`<div><b>Rad:</b> ${f.bCarbs} g Kohlenhydrate und ca. ${(f.bFluid/1000).toLocaleString("de-DE",{maximumFractionDigits:1})} l in ${rHM(c.bike.t)}. Das sind ${f.bottles} Flasche${f.bottles===1?"":"n"} à ${f.botMl} ml${f.botG?` mit je ${f.botG} g Kohlenhydraten`:""} und ${f.bGels} Gel${f.bGels===1?"":"s"} à ${f.gelG} g. Leere Flaschen an den Verpflegungsstellen mit Wasser auffüllen.</div>`:""}
+    ${c.run.t?`<div><b>Laufen:</b> ${f.rGels?`${f.rGels} Gel${f.rGels===1?"":"s"} (${f.rCarbs} g), jeweils mit Wasser an einer Verpflegung.`:"Kein Gel nötig, an der Verpflegung ein paar Schlucke Wasser."}${c.fd==="full"?" Ab der zweiten Hälfte helfen Cola und Iso von der Strecke.":""}</div>`:""}
+    ${f.carbB>=80?`<div class="tag">${f.carbB} g/h verträgt der Magen nur mit Training. Teste den Plan bei 2 bis 3 langen Einheiten vorher, mit genau diesen Produkten.</div>`:""}</div></div>
+  ${tl.length?`<h3 class="sectiontitle">Zeitplan</h3><div class="card"><div class="list rtl">${tl.map(e=>`<div class="row" style="align-items:flex-start"><span class="num tag" style="min-width:94px">${rHMS(e.rt)}<br>${esc(e.lab)}</span><span>${esc(e.w)}</span></div>`).join("")}</div></div>`:""}
+  <h3 class="sectiontitle">Einkaufen und Packen</h3><div class="card"><div class="list">
+    <div>${total} Gels à ${f.gelG} g${total?` (${f.bGels} Rad, ${f.rGels} Lauf${c.fd!=="sprint"?", 1 vor dem Start":""})`:""}, plus 1 als Reserve</div>
+    ${f.bottles&&f.botG?`<div>${f.bottles} Flasche${f.bottles===1?"":"n"} mit je ${f.botG} g Kohlenhydrat-Pulver (${fmtK(f.bottles*f.botG)} g insgesamt)</div>`:""}
+    <div>Elektrolyt-Tabletten oder Salz-Kapseln für ca. ${fmtK(Math.round(f.fl*f.na/1000*(c.bike.t+c.run.t)/3600/100)*100)} mg Natrium im ganzen Rennen</div></div>
+    <p class="tag" style="margin:10px 0 0">Gelgröße, Flaschen und Kohlenhydrate pro Stunde stellst du unter „Bearbeiten“ ein.</p></div>`}
+function raceCheckHtml(r,c){const g=rChecklist(r,c),ck=r.check||{};let all=0,done=0;g.forEach(([,it])=>it.forEach(([k])=>{all++;if(ck[k])done++}));
+  return`<div class="row between" style="margin-bottom:8px"><span class="tag">${done} von ${all} erledigt</span><button class="btn ghost sm" type="button" data-rp="ckreset">Alles zurücksetzen</button></div>
+  ${g.map(([t,it])=>`<h3 class="sectiontitle">${esc(t)}</h3><div class="card"><div class="list">${it.map(([k,l])=>`<div class="row rck${ck[k]?" on":""}" data-rp="ck" data-k="${esc(k)}"><button class="chk${ck[k]?" on":""}" type="button" aria-label="Erledigt">${ck[k]?"✓":""}</button><span style="flex:1">${esc(l)}</span>${k[0]==="x"&&/^x\d+$/.test(k)?`<button class="iconbtn" type="button" data-rp="ckdel" data-k="${esc(k)}" aria-label="Entfernen">×</button>`:""}</div>`).join("")}</div></div>`).join("")}
+  <form class="row" id="rckadd" style="margin-top:12px"><input name="t" placeholder="Eigenen Punkt hinzufügen, z. B. Ersatz-Schaltauge" maxlength="120"><button class="btn sm" type="submit">+</button></form>`}
+async function raceSave(r){if(!S.races)S.races=new Map();S.races.set(r.id,r);render();if(!S.db)return;
+  try{await S.db.doc("race/"+r.id).set(r)}catch(e){toast("Speichern fehlgeschlagen")}}
+async function raceDelete(id){S.races.delete(id);rp().id=null;render();if(S.db)try{await S.db.doc("race/"+id).delete()}catch(e){}}
+function raceSheet(id){const old=id&&S.races&&S.races.get(id);
+  const r=old?clone(old):{id:"r"+uid(),name:(S.cq&&S.cq.goalMain)||"",date:(S.cq&&S.cq.goalDate)||"",prio:"A",dist:"half",...(()=>{const d=RD.half;return{swim:d.s,bike:d.b,run:d.r}})(),
+    bikeHm:"",runHm:"",temp:20,wetsuit:true,ow:true,bikeType:"tt",check:{},extra:[]};
+  const v=x=>esc(x==null?"":x),opt=(o,cur)=>Object.entries(o).map(([k,l])=>`<option value="${k}"${k===cur?" selected":""}>${esc(Array.isArray(l)?l[0]:(l.l||l))}</option>`).join("");
+  const d0=RD[r.dist]||RD.custom;
+  openSheet(`<h2>${old?"Wettkampf bearbeiten":"Neuer Wettkampf"}</h2><form id="rform">
+    <label>Name</label><input name="name" required maxlength="80" placeholder="z. B. Mitteldistanz Duisburg" value="${v(r.name)}">
+    <div class="grid2"><div><label>Datum</label><input name="date" type="date" required value="${v(r.date)}"></div><div><label>Priorität</label><select name="prio">${opt(RPRIO,r.prio)}</select></div></div>
+    <label>Distanz</label><select name="dist">${opt(RD,r.dist)}</select>
+    <div class="grid2" style="grid-template-columns:1fr 1fr 1fr"><div><label>Schwimmen km</label><input name="swim" type="number" step="0.05" inputmode="decimal" value="${v(r.swim)}"></div>
+      <div><label>Rad km</label><input name="bike" type="number" step="0.1" inputmode="decimal" value="${v(r.bike)}"></div><div><label>Laufen km</label><input name="run" type="number" step="0.1" inputmode="decimal" value="${v(r.run)}"></div></div>
+    <div class="grid2"><div><label>Höhenmeter Rad</label><input name="bikeHm" type="number" inputmode="numeric" placeholder="0" value="${v(r.bikeHm)}"></div><div><label>Höhenmeter Laufen</label><input name="runHm" type="number" inputmode="numeric" placeholder="0" value="${v(r.runHm)}"></div>
+      <div><label>Erwartete Temperatur °C</label><input name="temp" type="number" inputmode="numeric" value="${v(r.temp)}"></div><div><label>Zielzeit (optional, h:mm)</label><input name="goal" placeholder="z. B. 4:45" value="${v(r.goal)}"></div></div>
+    <label class="row" style="gap:8px;margin-top:12px"><input type="checkbox" name="ow" style="width:auto"${r.ow!==false?" checked":""}> Freiwasser (See, Fluss, Meer)</label>
+    <label class="row" style="gap:8px"><input type="checkbox" name="wetsuit" style="width:auto"${r.wetsuit?" checked":""}> Mit Neoprenanzug</label>
+    <label>Rad</label><select name="bikeType">${opt(RBIKE,r.bikeType)}</select>
+    <div class="grid2"><div><label>Wattziel (leer = berechnen)</label><input name="watts" type="number" inputmode="numeric" placeholder="automatisch" value="${v(r.watts)}"></div>
+      <div><label>T1 / T2 (m:ss)</label><div class="row"><input name="t1" placeholder="${rMS(d0.t1)}" value="${r.t1!=null&&r.t1!==""?rMS(r.t1):""}"><input name="t2" placeholder="${rMS(d0.t2)}" value="${r.t2!=null&&r.t2!==""?rMS(r.t2):""}"></div></div></div>
+    <h3 class="sectiontitle" style="margin-top:16px">Verpflegung</h3>
+    <div class="grid2"><div><label>KH pro Stunde Rad (leer = Empfehlung)</label><input name="carbH" type="number" inputmode="numeric" placeholder="automatisch" value="${v(r.carbH)}"></div>
+      <div><label>Gel: g Kohlenhydrate</label><input name="gelG" type="number" inputmode="numeric" placeholder="25" value="${v(r.gelG)}"></div>
+      <div><label>Flasche: ml</label><input name="bottleMl" type="number" inputmode="numeric" placeholder="750" value="${v(r.bottleMl)}"></div>
+      <div><label>Flasche: g KH (0 = Wasser)</label><input name="bottleG" type="number" inputmode="numeric" placeholder="60" value="${v(r.bottleG)}"></div></div>
+    <label class="row" style="gap:8px;margin-top:12px"><input type="checkbox" name="salty" style="width:auto"${r.salty?" checked":""}> Ich schwitze viel Salz (weiße Ränder auf der Kleidung)</label>
+    <label>Notizen</label><textarea name="notes" rows="2" placeholder="z. B. Wechselzone getrennt, Rad am Vortag einchecken">${esc(r.notes||"")}</textarea>
+    <div class="btns"><button class="btn" type="submit" style="flex:1">Speichern</button><button class="btn ghost" type="button" id="rcx">Abbrechen</button>${old?`<button class="btn danger" type="button" id="rdel">Löschen</button>`:""}</div></form>`,el=>{
+    const f=el.querySelector("#rform");
+    f.dist.onchange=()=>{const d=RD[f.dist.value];if(f.dist.value!=="custom"){f.swim.value=d.s;f.bike.value=d.b;f.run.value=d.r}f.t1.placeholder=rMS(d.t1);f.t2.placeholder=rMS(d.t2)};
+    el.querySelector("#rcx").onclick=closeSheet;
+    const del=el.querySelector("#rdel");if(del)del.onclick=()=>{if(confirm("Wettkampf löschen?")){closeSheet();raceDelete(r.id)}};
+    f.onsubmit=e=>{e.preventDefault();const g=k=>f[k].value.trim(),num=k=>g(k)===""?"":+g(k).replace(",",".");
+      const n={...r,name:g("name"),date:g("date"),prio:g("prio"),dist:g("dist"),swim:num("swim")||0,bike:num("bike")||0,run:num("run")||0,bikeHm:num("bikeHm"),runHm:num("runHm"),temp:num("temp"),
+        goal:g("goal"),ow:f.ow.checked,wetsuit:f.wetsuit.checked,bikeType:g("bikeType"),watts:num("watts"),t1:g("t1")?rParseMS(g("t1"),""):"",t2:g("t2")?rParseMS(g("t2"),""):"",
+        carbH:num("carbH"),gelG:num("gelG"),bottleMl:num("bottleMl"),bottleG:num("bottleG"),salty:f.salty.checked,notes:g("notes"),ts:new Date().toISOString()};
+      if(!n.name||!n.date){toast("Bitte Name und Datum eintragen");return}
+      closeSheet();rp().id=n.id;S.view="race";raceSave(n);window.scrollTo(0,0);toast("Gespeichert")}})}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-rp]");if(!b)return;const a=b.dataset.rp,X=rp(),r=X.id&&S.races&&S.races.get(X.id);
+  if(a==="list"){X.id=null;S.view="race";render();window.scrollTo(0,0)}
+  else if(a==="open"){X.id=b.dataset.id;S.view="race";render();window.scrollTo(0,0)}
+  else if(a==="back"){S.view="profile";render();window.scrollTo(0,0)}
+  else if(a==="new")raceSheet();
+  else if(a==="edit"&&r)raceSheet(r.id);
+  else if(a==="tab"){X.tab=b.dataset.t;render()}
+  else if(a==="ckdel"&&r){e.stopPropagation();const i=+b.dataset.k.slice(1),n=clone(r);n.extra=(n.extra||[]).filter((_,j)=>j!==i);
+    const ck={};Object.entries(n.check||{}).forEach(([k,v])=>{const m=k.match(/^x(\d+)$/);if(!m)ck[k]=v;else if(+m[1]<i)ck[k]=v;else if(+m[1]>i)ck["x"+(+m[1]-1)]=v});n.check=ck;raceSave(n)}
+  else if(a==="ck"&&r){const n=clone(r);n.check=n.check||{};const k=b.dataset.k;if(n.check[k])delete n.check[k];else n.check[k]=true;raceSave(n)}
+  else if(a==="ckreset"&&r){if(confirm("Alle Haken entfernen?")){const n=clone(r);n.check={};raceSave(n)}}});
+document.addEventListener("submit",e=>{if(e.target.id!=="rckadd")return;e.preventDefault();const X=rp(),r=X.id&&S.races&&S.races.get(X.id);if(!r)return;
+  const t=e.target.t.value.trim();if(!t)return;const n=clone(r);n.extra=(n.extra||[]).concat([t]);raceSave(n)});
 
 // ---- Klicks im Coach-Bereich und auf den Athleten-Karten ----
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]");if(!b)return;const a=b.dataset.cx,X=cx();
