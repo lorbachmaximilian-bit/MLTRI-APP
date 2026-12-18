@@ -41,6 +41,11 @@ Deno.serve(async (req) => {
   try { b = await req.json(); } catch { return json({ ok: false, error: "Ungültige Anfrage" }, 400); }
   if (clip(b.website, 200)) return json({ ok: true, promo: false, account: false }); // Bot: still verwerfen
 
+  // Bremse gegen massenhafte Anmeldungen (legt sonst beliebig viele bestätigte Konten an)
+  const since = new Date(Date.now() - 3600_000).toISOString();
+  const { count: recent } = await sb.from("coaching_signups").select("id", { count: "exact", head: true }).gte("created_at", since);
+  if ((recent ?? 0) >= 20) return json({ ok: false, error: "Gerade sehr viele Anmeldungen. Bitte in einer Stunde nochmal versuchen." }, 429);
+
   const name = clip(b.name, 80);
   const email = clip(b.email, 200).toLowerCase();
   const password = String(b.password || "");

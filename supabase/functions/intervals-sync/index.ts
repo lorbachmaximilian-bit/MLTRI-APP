@@ -5,7 +5,9 @@
 // aus dem Browser nur schreibbar). Für Coaches (Tabelle coaches) ohne eigenen Eintrag gilt weiter das
 // Secret INTERVALS_API_KEY.
 // Aufruf: POST/GET .../functions/v1/intervals-sync
-//   ?user=<uuid>  nur diesen Nutzer abgleichen
+//   Zugriff: Zeitplan mit Header x-cron-secret (= app_secrets notify_secret) gleicht alle ab;
+//   sonst nur mit Login (Bearer-Token) und nur das eigene Konto.
+//   ?user=<uuid>  nur diesen Nutzer abgleichen (nur Zeitplan)
 //   ?dry=1        nur anzeigen, nichts senden (nur mit Login, nur eigene Daten)
 //   ?only=<id>    nur diese Einheit senden (external_id, z. B. mltri-2026-12-18-f111)
 //   ?days=14      wie viele Tage ab heute
@@ -16,7 +18,6 @@
 // Außerdem: Gesundheitsdaten (Ruhepuls, HRV, Schlaf, Schritte …) der letzten 7 Tage → health/<datum>,
 //   einmal am Tag die letzten 400 Tage (intervals.icu holt von Garmin höchstens ein Jahr Historie).
 // Außerdem: fertige Aktivitäten (Garmin → intervals.icu) der letzten 3 Tage landen im Tagebuch (log/...).
-// Ohne Login: gleicht nur ab und gibt keine Plandaten preis.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { sportOf, toLaps, toLog, type Activity } from "./activities.ts";
 import { toEvent, type IcuEvent, type Profile, type Session, type Workout } from "./convert.ts";
@@ -298,14 +299,24 @@ Deno.serve(async (req) => {
   });
 
   try {
-    // dry=1 zeigt Plandaten, daher nur mit Login und nur die eigenen.
-    if (o.dry) {
+    // Wer darf aufrufen? Der Zeitplan (pg_cron) mit dem internen Secret darf alle abgleichen.
+    // Alle anderen nur mit Login und nur sich selbst; force/inspect/wellness_from nur über den Zeitplan.
+    const { data: sec } = await sb.from("app_secrets").select("value").eq("name", "notify_secret").maybeSingle();
+    const internal = !!sec?.value && req.headers.get("x-cron-secret") === sec.value;
+    if (!internal) {
       const jwt = (req.headers.get("authorization") || "").replace(/^Bearer /, "");
-      const { data } = await sb.auth.getUser(jwt);
-      if (!data?.user) return json({ ok: false, error: "dry=1 nur mit Login" }, 401);
+      const { data } = jwt ? await sb.auth.getUser(jwt) : { data: null };
+      if (!data?.user) return json({ ok: false, error: "Nur mit Login" }, 401);
+      onlyUser = data.user.id;
+      o.force = false; o.inspect = false; o.wellnessFrom = "";
+    }
+
+    // dry=1 zeigt Plandaten, nur die eigenen.
+    if (o.dry) {
+      if (internal) return json({ ok: false, error: "dry=1 nur mit Login" }, 400);
       const from = day(new Date());
       const to = addDays(from, o.days - 1);
-      return json({ ok: true, from, to, events: await buildEvents(sb, data.user.id, from, to) });
+      return json({ ok: true, from, to, events: await buildEvents(sb, onlyUser, from, to) });
     }
 
     // Wer wird abgeglichen? Alle mit eigenem Schlüssel, dazu Coaches ohne eigenen Schlüssel mit dem Secret.
@@ -319,7 +330,7 @@ Deno.serve(async (req) => {
       if (e2) throw e2;
       for (const r of co || []) if (!keys.has(r.user_id)) keys.set(r.user_id, fallback);
     }
-    if (onlyUser && !keys.has(onlyUser)) return json({ ok: false, error: "Nutzer hat keinen Schlüssel" }, 404);
+    if (onlyUser && !keys.has(onlyUser)) return json({ ok: false, error: "Kein intervals.icu-Schlüssel hinterlegt" }, 404);
     if (o.only && !onlyUser && keys.size > 1) return json({ ok: false, error: "only= braucht user=" }, 400);
 
     const results: Record<string, unknown> = {};
@@ -329,6 +340,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: true, users: Object.keys(results).length, results });
   } catch (e) {
-    return json({ ok: false, error: String((e as Error).message || e) }, 500);
+    console.error(e);
+    return json({ ok: false, error: "Abgleich fehlgeschlagen" }, 500);
   }
 });
