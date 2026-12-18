@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tri Training">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="track.js"></script>
 <style>
 *{box-sizing:border-box}
 :root{--green:#00432A;--green-2:#0b5c3c;--gold:#c9a227;--gold-soft:#f5ecd2;--ink:#17231d;--muted:#5a6a61;--line:#dfe6e1;--bg:#f4f6f3;--surface:#fff}
@@ -21,6 +22,9 @@ a{color:var(--green)}
 .hero img{width:72px;height:72px;border-radius:18px;box-shadow:0 4px 16px rgba(0,0,0,.3)}
 .hero h1{font-size:1.6rem;line-height:1.2;margin:12px 0 6px;text-wrap:balance}
 .hero p{margin:0 auto;max-width:440px;opacity:.88}
+.hero .free{display:inline-block;margin:14px auto 0;background:#fff;color:var(--green);border-radius:14px;padding:10px 16px;font-weight:700;line-height:1.35;max-width:440px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.hero .free small{display:block;font-weight:500;font-size:.85rem}
+.hero .cta{display:inline-block;margin-top:12px;color:#fff;font-weight:700;text-decoration:none;border:1.5px solid rgba(255,255,255,.6);border-radius:99px;padding:8px 18px}
 .hero .quote{margin-top:12px;font-style:italic;color:var(--gold)}
 .wrap{max-width:620px;margin:0 auto;padding:0 16px calc(40px + env(safe-area-inset-bottom,0))}
 .promo{background:var(--gold);color:var(--green);border-radius:14px;padding:14px 16px;margin:-14px 0 18px;position:relative;box-shadow:0 4px 14px rgba(0,0,0,.12)}
@@ -73,8 +77,10 @@ textarea{min-height:84px;resize:vertical}
 <header class="hero">
   <img src="icon-180.png" alt="">
   <h1>Coaching mit Maximilian</h1>
-  <p>Individueller Triathlon-Trainingsplan, persönliches Feedback zu jeder Einheit und dein Renntag-Plan, direkt hier in der App.</p>
+  <div class="free" id="free">✓ Kostenlos in der App anmelden<small>Es entstehen keine Kosten. Bezahlt wird erst, wenn du dich nach dem kostenlosen Erstgespräch für ein Coaching entscheidest.</small></div>
+  <p style="margin-top:14px">Individueller Triathlon-Trainingsplan, persönliches Feedback zu jeder Einheit und dein Renntag-Plan, direkt hier in der App.</p>
   <p class="quote">„Kein Algorithmus. Ein Coach, der selbst an der Startlinie steht.“</p>
+  <a class="cta" href="#f" data-track="hero:kostenlos-anmelden">Kostenlos anmelden ↓</a>
 </header>
 
 <main class="wrap">
@@ -93,7 +99,7 @@ textarea{min-height:84px;resize:vertical}
     <li><b>Begleitung</b> mit laufender Anpassung, Check-ins und Feedback zu jeder Einheit, bis zum Pacing- und Fueling-Plan für den Renntag.</li>
   </ol>
 
-  <h2>Angebot</h2>
+  <h2 id="angebot">Angebot</h2>
   <div class="card"><div class="pk"><h3>Online-Coaching Swim, Bike, Run</h3><span class="pr">ab 79 €/Monat</span></div>
     <p>Individueller Plan, laufende Anpassung, Check-ins. 3 Monate 99 €, 6 Monate 89 €, 12 Monate 79 € pro Monat.</p></div>
   <div class="card"><div class="pk"><h3>Fueling-Add-on</h3><span class="pr">+29 €/Monat</span></div>
@@ -106,7 +112,7 @@ textarea{min-height:84px;resize:vertical}
     <p>60 bis 90 Minuten Technik- oder Intervalltraining im Raum Mönchengladbach, Wegberg, Erkelenz und Viersen, Termine nach Absprache.</p></div>
   <p class="fine">Alle Preise sind Endpreise. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet. Preisspannen klären wir im Erstgespräch.</p>
 
-  <h2>Vertrag und Bedingungen</h2>
+  <h2 id="bedingungen">Vertrag und Bedingungen</h2>
   <details id="terms"><summary>Vertragsbedingungen</summary><div>
     <ul>
       <li><b>Zustandekommen:</b> Deine Anmeldung hier ist eine Anfrage. Der Coaching-Vertrag kommt erst zustande, wenn wir uns nach dem kostenlosen Erstgespräch beide dafür entscheiden. Den vollständigen Vertrag bekommst du vor Beginn.</li>
@@ -122,11 +128,12 @@ textarea{min-height:84px;resize:vertical}
     Um dein Widerrufsrecht auszuüben, musst du mir (Maximilian Lorbach, ML Tri Coaching, In Busch 18a, 41844 Wegberg, kontakt@mltricoaching.de, +49 160 92033873) mittels einer eindeutigen Erklärung (z. B. Brief oder E-Mail) über deinen Entschluss informieren, den Vertrag zu widerrufen. Zur Wahrung der Frist reicht es aus, dass du die Mitteilung vor Ablauf der Frist absendest.</p>
     <p><b>Folgen des Widerrufs.</b> Wenn du den Vertrag widerrufst, zahle ich dir alle Zahlungen, die ich von dir erhalten habe, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurück, an dem die Mitteilung über deinen Widerruf bei mir eingegangen ist. Dafür verwende ich dasselbe Zahlungsmittel, das du bei der Zahlung eingesetzt hast, es sei denn, wir vereinbaren ausdrücklich etwas anderes. Hast du verlangt, dass das Coaching während der Widerrufsfrist beginnen soll, so hast du mir einen angemessenen Betrag zu zahlen, der dem Anteil der bis zum Widerruf bereits erbrachten Leistungen entspricht.</p></div></details>
   <details><summary>Datenschutz</summary><div>
-    <p>Mit der Anmeldung speichere ich deine Angaben (Name, Kontakt, Ziele, Trainingsinfos), um das Erstgespräch vorzubereiten und dich zu betreuen. Die Daten liegen bei Supabase in Frankfurt (EU). Die vollständige Datenschutzerklärung findest du auf <a href="https://mltricoaching.de/#datenschutz" target="_blank" rel="noopener">mltricoaching.de</a>.</p></div></details>
+    <p>Mit der Anmeldung speichere ich deine Angaben (Name, Kontakt, Ziele, Trainingsinfos), um das Erstgespräch vorzubereiten und dich zu betreuen. Die Daten liegen bei Supabase in Frankfurt (EU).</p>
+    <p>Diese Seite zählt anonym, welche Buttons genutzt werden und bis zu welchem Schritt Besucher kommen, ohne Cookies und ohne deine Eingaben. Details und Abschalten in der <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>. Es gelten die <a href="agb.html" target="_blank" rel="noopener">AGB</a>.</p></div></details>
   </div>
 
   <form id="f" novalidate>
-    <h2>Jetzt anmelden</h2>
+    <h2 id="anmelden">Jetzt kostenlos anmelden</h2>
     <div class="card">
       <label>Was möchtest du buchen?</label>
       <div class="opts">
@@ -172,13 +179,13 @@ textarea{min-height:84px;resize:vertical}
     </div>
 
     <div class="card">
-      <label class="check"><input type="checkbox" name="accept_terms" required> <span>Ich habe die <a href="#terms" data-open="terms">Vertragsbedingungen</a> und die <a href="#widerruf" data-open="widerruf">Widerrufsbelehrung</a> gelesen.</span></label>
-      <label class="check"><input type="checkbox" name="accept_privacy" required> <span>Ich bin einverstanden, dass meine Angaben für das Coaching gespeichert werden (<a href="https://mltricoaching.de/#datenschutz" target="_blank" rel="noopener">Datenschutz</a>).</span></label>
+      <label class="check"><input type="checkbox" name="accept_terms" required> <span>Ich akzeptiere die <a href="agb.html" target="_blank" rel="noopener">AGB</a> (inkl. <a href="#terms" data-open="terms">Vertragsbedingungen</a>) und habe die <a href="#widerruf" data-open="widerruf">Widerrufsbelehrung</a> gelesen.</span></label>
+      <label class="check"><input type="checkbox" name="accept_privacy" required> <span>Ich habe die <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a> gelesen und willige ein, dass meine Angaben, auch Gesundheits- und Trainingsdaten (z. B. Herzfrequenz, Schlaf, Beschwerden), für das Coaching verarbeitet werden. Widerruf jederzeit möglich.</span></label>
       <label class="check"><input type="checkbox" name="early_start"> <span>Das Coaching darf schon vor Ablauf der 14-tägigen Widerrufsfrist starten. (Freiwillig. Bei einem Widerruf zahle ich dann anteilig für die schon erbrachte Leistung.)</span></label>
       <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
-      <button class="btn" id="go">Anmeldung abschicken</button>
+      <button class="btn" id="go" data-track="formular:absenden">Kostenlos anmelden</button>
       <div class="msg" id="msg" role="alert"></div>
-      <p class="fine" style="margin:0">Kostenlos und unverbindlich: Der Vertrag kommt erst nach unserem Erstgespräch zustande.</p>
+      <p class="fine" style="margin:0">Kostenlos und unverbindlich: Es entstehen keine Kosten. Der Vertrag kommt erst nach unserem Erstgespräch zustande.</p>
     </div>
     <p class="fine" style="text-align:center">Schon Kunde? <a href="./">Zur Anmeldung in der App</a></p>
   </form>
@@ -204,7 +211,7 @@ textarea{min-height:84px;resize:vertical}
     <a class="btn green" href="./" data-open="fragebogen">Fragebogen ausfüllen</a>
     <a class="btn" id="wa" target="_blank" rel="noopener" style="background:#fff;border:1.5px solid var(--green)">Lieber per WhatsApp</a>
   </section>
-  <p class="fine" style="text-align:center;margin-top:24px">ML Tri Coaching · Maximilian Lorbach · In Busch 18a · 41844 Wegberg · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a></p>
+  <p class="fine" style="text-align:center;margin-top:24px">ML Tri Coaching · Maximilian Lorbach · In Busch 18a · 41844 Wegberg · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a> · <a href="agb.html">AGB</a> · <a href="datenschutz.html">Datenschutz</a></p>
 </main>
 
 <script>
@@ -214,6 +221,7 @@ textarea{min-height:84px;resize:vertical}
   const FN=SB_URL+"/functions/v1/coaching-signup";
   const WA="4916092033873";
   const PRICE={3:99,6:89,12:79};
+  const LEGAL_VER="2026-12-18"; // Stand von agb.html / datenschutz.html (gleich wie im Lader index.html)
   const f=document.getElementById("f"),$=id=>document.getElementById(id);
   let promo=null;
   /* ---------- anonymer Zähler: keine Cookies, keine ID, kein Name; nur Ereignis, Seite, Quelle ---------- */
@@ -224,6 +232,21 @@ textarea{min-height:84px;resize:vertical}
     body:JSON.stringify({ev,pg,sr:trSrc()})}).catch(()=>{})}catch(e){}};
   const anon=!loggedIn();
   if(anon){track("view","coaching");let fs=false;f.addEventListener("focusin",()=>{if(!fs){fs=true;track("form","coaching")}})}
+  /* Klick- und Schritt-Statistik (anonym, siehe datenschutz.html). Schritte = Funnel bis zur Anmeldung. */
+  const T=window.triTrack&&anon?window.triTrack:{step(){},click(){}};
+  if(anon&&window.triTrack){T.start("coaching");T.step("01 Seite geöffnet");
+    const seen=[["free","02 Kostenlos-Hinweis gesehen"],["angebot","03 Angebot gesehen"],["bedingungen","04 Bedingungen gesehen"],["anmelden","05 Formular gesehen"]];
+    if("IntersectionObserver"in window){const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){const s=seen.find(y=>y[0]===x.target.id);if(s)T.step(s[1]);io.unobserve(x.target)}}),{threshold:.6});
+      seen.forEach(([id])=>$(id)&&io.observe($(id)))}
+    f.addEventListener("focusin",()=>T.step("06 Formular begonnen"));
+    f.addEventListener("change",e=>{const n=e.target.name;if(n==="package"||n==="months"||n==="fueling_addon")T.step("07 Paket gewählt")});
+    f.addEventListener("focusout",e=>{const n=e.target.name,v=(e.target.value||"").trim();
+      if(n==="email"&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)&&f.elements.name.value.trim())T.step("08 Kontakt eingegeben");
+      if(["goal","race_date","hours","level","devices","message"].includes(n)&&v)T.step("09 Ziel/Training ausgefüllt");
+      if(n==="password"&&v.length>=8)T.step("10 Passwort gewählt")});
+    f.addEventListener("change",()=>{if(f.elements.accept_terms.checked&&f.elements.accept_privacy.checked)T.step("11 AGB + Datenschutz bestätigt")});
+    document.querySelectorAll("#page details").forEach(d=>d.addEventListener("toggle",()=>{if(d.open)T.click("geöffnet:"+(d.id||d.querySelector("summary").textContent.trim()))}));
+  }
 
   document.querySelectorAll("[data-m]").forEach(s=>s.textContent=PRICE[s.dataset.m]+" €/Mon.");
   document.querySelectorAll("form [data-open]").forEach(a=>a.onclick=e=>{e.preventDefault();const d=$(a.dataset.open);d.open=true;d.scrollIntoView({behavior:"smooth",block:"start"})});
@@ -263,11 +286,12 @@ textarea{min-height:84px;resize:vertical}
   f.onsubmit=async e=>{
     e.preventDefault();const m=t=>$("msg").textContent=t||"";
     const v=n=>(f.elements[n].value||"").trim();
-    if(!v("name"))return m("Bitte deinen Namen eingeben."),f.elements.name.focus();
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("email")))return m("Bitte gültige E-Mail eingeben."),f.elements.email.focus();
-    if(f.elements.password.value.length<8)return m("Das Passwort braucht mindestens 8 Zeichen."),f.elements.password.focus();
-    if(!f.elements.accept_terms.checked||!f.elements.accept_privacy.checked)return m("Bitte Bedingungen und Datenschutz bestätigen.");
-    m("");$("go").disabled=true;$("go").textContent="sende …";
+    const err=k=>T.click("fehler:"+k);
+    if(!v("name"))return err("name"),m("Bitte deinen Namen eingeben."),f.elements.name.focus();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("email")))return err("email"),m("Bitte gültige E-Mail eingeben."),f.elements.email.focus();
+    if(f.elements.password.value.length<8)return err("passwort"),m("Das Passwort braucht mindestens 8 Zeichen."),f.elements.password.focus();
+    if(!f.elements.accept_terms.checked||!f.elements.accept_privacy.checked)return err("zustimmung"),m("Bitte AGB und Datenschutz bestätigen.");
+    m("");T.step("12 Abgeschickt");$("go").disabled=true;$("go").textContent="sende …";
     const pkg=f.elements.package.value,extras=[];
     if(f.elements.x_vorort.checked)extras.push("vorort");if(f.elements.x_renntag.checked&&pkg!=="race")extras.push("renntag");
     const body={name:v("name"),email:v("email").toLowerCase(),password:f.elements.password.value,phone:v("phone"),package:pkg,
@@ -277,17 +301,21 @@ textarea{min-height:84px;resize:vertical}
     let j={};
     try{const r=await fetch(FN,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY},body:JSON.stringify(body)});j=await r.json().catch(()=>({}))}
     catch(err){j={error:"Keine Internetverbindung."}}
-    $("go").disabled=false;$("go").textContent="Anmeldung abschicken";
-    if(!j.ok)return m(j.error||"Das hat nicht geklappt. Bitte später nochmal.");
+    $("go").disabled=false;$("go").textContent="Kostenlos anmelden";
+    if(!j.ok)return T.click("fehler:server"),m(j.error||"Das hat nicht geklappt. Bitte später nochmal.");
     // Erfolg
     if(anon)track("signup","coaching");
+    T.step("13 Angemeldet");
+    // Zustimmung zu AGB, Datenschutz und Gesundheitsdaten fürs Konto festhalten (Nachweis); die App holt es sonst beim ersten Start nach
+    try{sessionStorage.setItem("trisys:accept",JSON.stringify({docs:["agb","datenschutz","gesundheit"],ver:LEGAL_VER,via:"coaching"}))}catch(err){}
     $("dName").textContent=body.name.split(" ")[0];
     if(j.promo){$("dPromo").textContent="🎁 Du hast dir einen Platz in der Aktion gesichert: 1 Monat gratis.";$("dPromo").hidden=false}
     else if(j.founding){$("dPromo").textContent=`🎁 Du bist Founding Athlete: ${j.percent||15} % Rabatt auf die ersten ${j.months||3} Monate.`;$("dPromo").hidden=false}
     const pk={online:"Online-Coaching",fueling:"Fueling-Coaching",race:"Renntag-Fueling-Paket"}[pkg];
     $("wa").href="https://wa.me/"+WA+"?text="+encodeURIComponent(`Hi Maximilian, ich habe mich gerade in der App für ${pk}${body.months?" ("+body.months+" Monate)":""} angemeldet. Wann passt dir ein kurzes Erstgespräch? – ${body.name}`);
     if(j.account==="new"){$("dAcc").textContent="Dein App-Zugang ist angelegt. Du bist gleich angemeldet.";
-      try{const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true}});await sb.auth.signInWithPassword({email:body.email,password:body.password})}catch(err){}}
+      try{const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true}});await sb.auth.signInWithPassword({email:body.email,password:body.password});
+        const{error:le}=await sb.rpc("legal_accept",{docs:["agb","datenschutz","gesundheit"],ver:LEGAL_VER,via:"coaching"});if(!le)sessionStorage.removeItem("trisys:accept")}catch(err){}}
     else if(j.account==="exists")$("dAcc").textContent="Mit dieser E-Mail gibt es schon einen App-Zugang. Melde dich mit deinem bisherigen Passwort an.";
     $("page").hidden=true;f.hidden=true;$("promo").hidden=true;$("done").hidden=false;scrollTo(0,0);
   };
