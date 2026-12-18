@@ -130,6 +130,13 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     promo:async()=>{const{data,error}=await sb.rpc("coaching_promo");if(error)throw error;return data},
     slots:async()=>{const{data,error}=await sb.rpc("slots_coach");if(error)throw error;return data||[]},
     overview:async()=>{const{data,error}=await sb.rpc("coach_overview");if(error)throw error;return data||[]},
+    /* Fitnessverlauf je Athlet: Tagebuch-Einträge (nur die nötigen Felder) + Profil (FTP, Schwelle, CSS) */
+    loads:async(ids,since)=>{if(!ids||!ids.length)return{logs:[],profiles:[]};const logs=[];
+      for(let from=0;from<20000;from+=1000){const{data,error}=await sb.from("docs").select("user_id,date:data->>date,sport:data->>sport,dur:data->>dur,np:data->>np,pace:data->>pace,rpe:data->>rpe,tss:data->>tss,note:data->>note")
+          .in("user_id",ids).like("path","log/%").eq("deleted",false).gte("data->>date",since).order("path").range(from,from+999);
+        if(error)throw error;logs.push(...(data||[]));if(!data||data.length<1000)break}
+      const{data:pr,error:e2}=await sb.from("docs").select("user_id,data").in("user_id",ids).eq("path","settings/profile").eq("deleted",false);if(e2)throw e2;
+      return{logs,profiles:pr||[]}},
     signups2:async()=>{const{data,error}=await sb.rpc("my_signups2");if(error)throw error;return(data||[]).map(r=>r.s)},
     refReward:async(signup,val)=>{const{error}=await sb.rpc("set_ref_reward",{signup,val});if(error)throw error},
     contractSend:async c=>{const{data,error}=await sb.rpc("contract_send",{c});if(error)throw error;return data},
