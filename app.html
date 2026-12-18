@@ -1925,7 +1925,7 @@ function renderInvoices(){
   const yrs=[];for(let y=new Date().getFullYear();y>=2026;y--)yrs.push(y);
   return`${ready?"":`<div class="banner" style="margin-top:10px">Bevor du Rechnungen schreibst: unten Name, Anschrift und Steuernummer eintragen.</div>`}
   <div class="row between" style="margin-top:10px"><select id="invyr" style="width:auto">${yrs.map(y=>`<option${y==X.yr?" selected":""}>${y}</option>`).join("")}</select>
-    <button class="btn gold" type="button" data-cx="invnew"${ready?"":" disabled"}>Neue Rechnung</button></div>
+    <button class="btn gold${ready?"":" ghost"}" type="button" data-cx="invnew">Neue Rechnung</button></div>
   <div class="stats" style="margin-top:10px"><div class="stat"><b class="num">${euro(paid)}</b><span>eingenommen ${X.yr}</span></div><div class="stat"><b class="num">${euro(open)}</b><span>offen</span></div><div class="stat"><b class="num">${inv.length}</b><span>Rechnungen</span></div></div>
   ${Object.keys(byM).length?`<div class="card"><div class="list">${Object.keys(byM).sort().reverse().map(m=>`<div class="row between"><span>${new Date(m+"-01").toLocaleDateString("de-DE",{month:"long",year:"numeric"})}</span><b class="num">${euro(byM[m])}</b></div>`).join("")}</div></div>`:""}
   <h3 class="sectiontitle">Rechnungen ${X.yr}</h3><div class="card">${inv.length?inv.map(i=>`<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row between"><span><b class="num">${esc(i.number)}</b> · ${dDE(i.issue_date)}<br><span class="tag">${esc(i.buyer_name)}${i.cancels?" · Storno":""}${i.cancelled_by?" · storniert":""}</span></span>
@@ -2059,7 +2059,10 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]"
   else if(a==="ctnew"){if(!X.seller)X.seller=await window.triCoach.seller().catch(()=>({}));if(!X.links)X.links=await window.triCoach.payLinks().catch(()=>({}));
     if(!X.ov)X.ov=await window.triCoach.overview().catch(()=>null);contractSheet(b.dataset.client,b.dataset.signup)}
   else if(a==="ctshow"){const c=(X.contracts||[]).find(x=>x.id==b.dataset.id);if(c)openSheet(`<h2>Vertrag ${esc(clientName(c.client_id))}</h2><div class="card" style="white-space:pre-wrap;font-size:.85rem">${esc(c.body)}</div>${c.billing_address?`<p class="tag">Rechnungsanschrift: ${esc(c.billing_address)}</p>`:""}`)}
-  else if(a==="invnew")invoiceSheet(b.dataset.ct);
+  else if(a==="invnew"){const s=X.seller||(X.seller=await window.triCoach.seller().catch(()=>({})))||{};
+    if(!(s.name&&s.address&&s.tax_no)){X.tab="rechnungen";S.view="coach";render();toast("Erst Steuernummer eintragen und speichern, dann geht's");
+      setTimeout(()=>{const f=document.getElementById("sellform");if(f){f.scrollIntoView({behavior:"smooth"});const t=f.elements.tax_no;if(t&&!t.value)t.focus()}},300);return}
+    invoiceSheet(b.dataset.ct)}
   else if(a==="invprint"){const l=b.dataset.src==="mine"?S.cinvoices:X.inv;const i=(l||[]).find(x=>x.id==b.dataset.id);if(i)invoiceView(i)}
   else if(a==="invpaid"){const i=X.inv.find(x=>x.id==b.dataset.id);
     openSheet(`<h2>Zahlung ${esc(i.number)}</h2><label>Bezahlt am</label><input id="pd" type="date" value="${i.paid_at||iso(new Date())}"><label>Zahlungsart</label><select id="pm">${["Überweisung","Stripe","PayPal","bar"].map(m=>`<option${m===i.pay_method?" selected":""}>${m}</option>`).join("")}</select>
