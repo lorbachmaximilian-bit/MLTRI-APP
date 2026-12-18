@@ -259,6 +259,13 @@ table.ex td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:t
 .msig{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.msig span{font-size:.72rem;background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:2px 8px}
 .msug{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:.84rem}.msug b{display:block;margin-bottom:2px}.msug .btn{margin-top:6px}
 .fbdot.q{background:var(--green);color:#fff}
+.pacard{margin-bottom:14px}.pacard .mh{display:flex;align-items:center;gap:10px}.mamp.pa{background:var(--bike,#3a7bd5);font-size:1.2rem}
+.paopt{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;margin-top:6px;border:1px solid var(--line);border-radius:12px}
+.paopt.rec{border-color:var(--green)}.paopt>div{flex:1;min-width:0}.paopt b{display:block;font-size:.84rem;margin:0}.paopt span{font-size:.8rem;color:var(--ink-soft);line-height:1.35}
+.paopt .btn{margin:0;flex:none}.parec{display:inline-block;font-size:.64rem;font-weight:700;background:var(--green);color:#fff!important;border-radius:20px;padding:1px 7px;margin-left:4px;vertical-align:1px}
+.pask{font-size:.62rem;font-weight:700;background:var(--danger,#d0533c);color:#fff;border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:2px}
+.pamv{font-size:.62rem;font-weight:600;border:1px solid var(--line);color:var(--ink-soft);border-radius:5px;padding:0 5px;margin-left:6px;vertical-align:2px}
+.sess.skip .t{opacity:.55}.pacard .lnk{font-size:.78rem;background:none;border:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0}
 nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:var(--gold,#d4a017)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips span{background:var(--bg);border-radius:20px;padding:4px 10px;font-size:.76rem}
 .trow{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:6px;font-size:.8rem;padding:6px 0;border-top:1px solid var(--line)}
@@ -630,6 +637,7 @@ async function connect(){
   db.collection("sessfb").onSnapshot(q=>{S.sfb=new Map(q.docs.map(d=>[d.id,d.data()]));render();fbRefresh()},()=>{});
   db.collection("morning").onSnapshot(q=>{S.morning=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("mcheck").onSnapshot(q=>{S.mcheck=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
+  db.collection("wadj").onSnapshot(q=>{const d=q.docs.find(x=>x.id==="main");S.wadj=d?d.data():null;render()},()=>{});
   db.collection("feedback").onSnapshot(q=>{S.feedback=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.id.localeCompare(a.id));render()},()=>{});
 }
 
@@ -691,6 +699,162 @@ async function morningUndo(i){
   if(r.prev){if(k>=0)doc.sessions[k]=r.prev;else doc.sessions.push(r.prev)}else if(k>=0)doc.sessions.splice(k,1);
   delete c.applied[i];await saveDay(r.date,doc);await morningSaveCheck(day,c);toast("Rückgängig gemacht")}
 
+// ---------- Plan-Assistent: Vorschläge bei Ausfall oder schwacher Tagesform ----------
+// Ändert den Plan NIE selbst. Er erkennt verpasste Einheiten (vergangene Tage, nicht erledigt, kein Tagebuch),
+// vom Athleten als „fällt aus“ markierte Einheiten und schwache Tagesform (Morgen-Check) und schlägt Anpassungen vor.
+// Erst ein Tipp auf „Übernehmen“ ändert den Plan, mit „rückgängig“.
+// wadj/main (schreibt die App): {skips:{"<datum>|<sid>":{reason,ts}}, dismissed:{"<key>":ts}, applied:[{key,title,ts,days:{<datum>:<alter plan-Tag>}}]}
+const PA_R={zeit:"Keine Zeit",krank:"Krank",schmerz:"Schmerzen / verletzt",muede:"Müde / platt"};
+const PA_BLOCK=/kein training|trainingsfrei|umzug|urlaub|reise|krank/i;
+function paSt(){return S.wadj||{skips:{},dismissed:{},applied:[]}}
+async function paSave(st){
+  const lim=iso(addDays(new Date(),-21));
+  Object.keys(st.skips||{}).forEach(k=>{if(k.split("|")[0]<lim)delete st.skips[k]});
+  Object.keys(st.dismissed||{}).forEach(k=>{if((k.split("|")[1]||"")<lim)delete st.dismissed[k]});
+  st.applied=(st.applied||[]).filter(a=>(a.ts||"").slice(0,10)>=lim);
+  S.wadj=st;render();if(S.db)try{await S.db.doc("wadj/main").set(st)}catch(_){toast("Speichern fehlgeschlagen")}}
+const paTrain=s=>s&&s.sport&&s.sport!=="other";
+function paHard(s){if(!paTrain(s))return false;if(s.key)return true;const w=s.workoutId&&S.workouts.get(s.workoutId);return !!(w&&wIntensity(w)==="hart")}
+function paBlocked(date){return (dayDoc(date).sessions||[]).some(s=>!paTrain(s)&&PA_BLOCK.test((s.title||"")+" "+(s.desc||"")))}
+function paDone(date,s){return s.done||!!logFor(date,s.id)||S.log.some(e=>e.date===date&&e.sport===s.sport)}
+function paSkip(date,id){return (paSt().skips||{})[date+"|"+id]}
+// Ist am Tag (ohne die Einheit ex) schon etwas Hartes geplant?
+function paDayHard(date,ex){return (dayDoc(date).sessions||[]).some(s=>s.id!==ex&&!paSkip(date,s.id)&&paHard(s))}
+function paDayMin(date,ex){return (dayDoc(date).sessions||[]).filter(s=>s.id!==ex&&paTrain(s)&&!paSkip(date,s.id)).reduce((a,s)=>a+sessMin(s),0)}
+const paDow=d=>WD[(parseIso(d).getDay()+6)%7];
+const paDays=(from,to)=>{const r=[];for(let d=parseIso(from);iso(d)<=to;d=addDays(d,1))r.push(iso(d));return r};
+// Lockere, kürzere Alternative derselben Sportart (eigenes Workout oder Bibliothek), sonst freie Einheit
+function paEasy(s,f){
+  const min=sessMin(s)||60,want=Math.max(30,Math.round(min*(f||.6)/5)*5);
+  const pool=[...S.workouts.values(),...libOnly()].filter(w=>w.sport===s.sport&&!w.variantOf&&wIntensity(w)==="locker");
+  let best=null,bd=1e9;pool.forEach(w=>{const m=wStats(w).min;if(m<=min*.85&&m>=Math.min(25,min*.4)){const d=Math.abs(m-want);if(d<bd){bd=d;best=w}}});
+  if(best)return {sport:s.sport,title:best.name+" (locker statt "+s.title+")",time:s.time||"",dur:0,kcal:0,key:false,desc:"Lockere Alternative zu: "+s.title,workoutId:best.id};
+  return {sport:s.sport,title:"Locker "+(SPORTS[s.sport]||"")+" "+fmtDur(want)+" (statt "+s.title+")",time:s.time||"",dur:want,kcal:0,key:false,
+    desc:"Locker im Grundlagenbereich (Z1–Z2), Gefühl 3–4 von 10. Ersetzt: "+s.title,workoutId:""}}
+function paCross(s){const m=Math.max(30,Math.round((sessMin(s)||45)/5)*5);
+  return {sport:"bike",title:"Rad locker "+fmtDur(m)+" statt Laufen",time:s.time||"",dur:m,kcal:0,key:false,
+    desc:"Schmerzfrei bleiben: Rolle oder draußen locker (Z1–Z2), hohe Trittfrequenz, kein Druck. Ersetzt: "+s.title,workoutId:""}}
+const paMove=(s,from,to)=>({...clone(s),done:false,movedFrom:from,id:s.id});
+const op={rm:(date,id)=>({date,rm:id}),add:(date,s)=>({date,add:s}),rep:(date,id,s)=>({date,rep:id,s})};
+
+function paWeak(){const c=S.mcheck&&S.mcheck.get(mToday()),m=S.morning&&S.morning.get(mToday());if(m&&m.ampel&&m.ampel!=="gruen")return true;if(!c)return false;
+  return ["sleep","energy","legs","mood"].reduce((a,k)=>a+(+c[k]||3),0)/4<=3||(+c.pain||0)>=3}
+function paIssues(){
+  const today=mToday(),st=paSt(),out=[];const mon=iso(mondayOf(new Date())),sun=iso(addDays(mondayOf(new Date()),6));
+  const from=iso(addDays(new Date(),-3))<mon?iso(addDays(new Date(),-3)):mon;
+  // 1) verpasst (vergangene Tage) und als ausfallend markiert (heute/künftig)
+  paDays(from,sun).forEach(d=>{if(paBlocked(d)&&d>=today)return;
+    (dayDoc(d).sessions||[]).forEach(s=>{if(!paTrain(s)||s.done)return;const sk=paSkip(d,s.id);
+      if(d<today){if(paDone(d,s))return;out.push({type:"missed",date:d,s,reason:sk&&sk.reason,key:"m|"+d+"|"+s.id})}
+      else if(sk)out.push({type:"skip",date:d,s,reason:sk.reason,key:"s|"+d+"|"+s.id})})});
+  // 2) schwache Tagesform heute (nur, wenn das Morgen-Update keine eigenen Planvorschläge hat)
+  const c=S.mcheck&&S.mcheck.get(today),m=S.morning&&S.morning.get(today);
+  const coachHas=m&&(m.suggestions||[]).some(x=>x.apply&&x.apply.date);
+  if(c&&!coachHas){const avg=["sleep","energy","legs","mood"].reduce((a,k)=>a+(+c[k]||3),0)/4,pain=+c.pain||0;
+    if(avg<=2.5||pain>=5||(m&&m.ampel==="rot"))(dayDoc(today).sessions||[]).forEach(s=>{
+      if(!paTrain(s)||s.done||paSkip(today,s.id))return;
+      if(paHard(s)||(pain>=5&&s.sport==="run"))out.push({type:"form",date:today,s,pain,avg,key:"f|"+today+"|"+s.id})})}
+  return out.filter(x=>!(st.dismissed||{})[x.key]&&!(st.applied||[]).some(a=>a.key===x.key))}
+
+function paOptions(x){
+  const today=mToday(),s=x.s,d=x.date,o=[],hard=paHard(s);
+  const sunday=iso(addDays(mondayOf(new Date()),6));
+  let end=sunday;if(paDays(today,sunday).length<3)end=iso(addDays(parseIso(sunday),3));
+  const start=d<today?today:iso(addDays(parseIso(d),1));
+  const okDay=t=>t!==d&&!paBlocked(t)&&(t>today||(x.type!=="form"&&!paWeak()));
+  let cands=paDays(start,end).filter(okDay);
+  if(cands.length<2&&x.type!=="form"){end=iso(addDays(parseIso(start),3));cands=paDays(start,end).filter(okDay)}
+  const okHard=t=>!paDayHard(t,s.id)&&!paDayHard(iso(addDays(parseIso(t),-1)),s.id)&&!paDayHard(iso(addDays(parseIso(t),1)),s.id);
+  const rmSrc=x.type==="form"?[]:[op.rm(d,s.id)];
+  if(x.type==="form"){
+    // a) mit einem lockeren Tag in den nächsten 3 Tagen tauschen
+    for(const t of cands.filter(t=>t<=iso(addDays(parseIso(today),3)))){
+      const e=(dayDoc(t).sessions||[]).find(z=>paTrain(z)&&!z.done&&!paHard(z));
+      if(e&&!paDayHard(t,s.id)&&!paDayHard(iso(addDays(parseIso(t),1)),s.id)){
+        o.push({label:`Mit ${paDow(t)} tauschen`,text:`„${s.title}“ auf ${paDow(t)} ${fmtDate(parseIso(t))}, dafür heute „${e.title}“. Die harte Einheit kommt, wenn du wieder frischer bist; die Woche bleibt gleich.`,
+          ops:[op.rep(today,s.id,{...paMove(e,t,today)}),op.rep(t,e.id,paMove(s,today,t))]});break}}
+    if(x.pain>=5&&s.sport==="run")o.unshift({label:"Rad statt Laufen",text:`Bei Schmerz ${x.pain}/10 heute nicht laufen. Stattdessen lockeres Radfahren, gleiche Zeit.`,ops:[op.rep(today,s.id,paCross(s))]});
+    const ez=paEasy(s,.6);if(!(x.pain>=5&&s.sport==="run"))o.push({label:"Locker und kürzer",text:`Heute „${ez.title.replace(/ \(.*$/,"")}“ statt „${s.title}“. Bewegung ja, Druck nein.`,ops:[op.rep(today,s.id,ez)]});
+    o.push({label:"Heute frei",text:"Einheit heute streichen. Ein Ruhetag kostet dich keine Form, Training gegen schlechte Signale schon eher.",ops:[op.rm(today,s.id)]});
+    return o.slice(0,3)}
+  const sick=x.reason==="krank",hurt=x.reason==="schmerz";
+  if(!sick&&!hurt){
+    if(hard){
+      // b) lockere Einheit derselben Sportart ersetzen (Umfang bleibt gleich)
+      for(const t of cands){const e=(dayDoc(t).sessions||[]).find(z=>z.sport===s.sport&&!z.done&&!paHard(z)&&paTrain(z));
+        if(e&&okHard(t)){o.push({label:`Statt lockerer Einheit am ${paDow(t)}`,text:`„${s.title}“ am ${paDow(t)} ${fmtDate(parseIso(t))} anstelle von „${e.title}“. So bleibt die Woche gleich lang und die wichtige Einheit geht nicht verloren.`,
+          ops:[...rmSrc,op.rep(t,e.id,paMove(s,d,t))]});break}}
+      // c) Ruhetag oder Tag mit Platz, nicht neben anderem harten Tag
+      for(const t of cands){if(!okHard(t))continue;const mn=paDayMin(t,s.id);if(mn+sessMin(s)>210)continue;
+        if(o.some(z=>z.ops.some(p=>p.date===t)))continue;
+        const rest=!mn&&t<=sunday;o.push({label:mn?`Am ${paDow(t)} dazu`:rest?`Auf ${paDow(t)} (Ruhetag)`:`Auf ${paDow(t)} ${fmtDate(parseIso(t))}`,text:mn?`„${s.title}“ zusätzlich am ${paDow(t)} ${fmtDate(parseIso(t))} (dann ${fmtDur(mn+sessMin(s))} an dem Tag). Kein harter Tag direkt davor oder danach.`
+          :rest?`„${s.title}“ auf ${paDow(t)} ${fmtDate(parseIso(t))} legen. Achtung: Damit fällt dieser Ruhetag weg, plane einen anderen ein.`:`„${s.title}“ auf ${paDow(t)} ${fmtDate(parseIso(t))} legen, da ist noch nichts geplant. Achte auf genug Erholung danach.`,ops:[...rmSrc,op.add(t,paMove(s,d,t))]});break}
+    }else{
+      const t=cands.filter(t=>!paDayHard(t,s.id)).sort((a,b)=>paDayMin(a,s.id)-paDayMin(b,s.id))[0];
+      if(t&&paDayMin(t,s.id)+sessMin(s)<=180)o.push({label:`Auf ${paDow(t)} legen`,text:`„${s.title}“ auf ${paDow(t)} ${fmtDate(parseIso(t))}, den Tag mit dem wenigsten Training (bisher ${fmtDur(paDayMin(t,s.id))}).`,ops:[...rmSrc,op.add(t,paMove(s,d,t))]});
+    }
+  }
+  if(sick){const nx=paDays(today,iso(addDays(parseIso(today),2))).flatMap(t=>(dayDoc(t).sessions||[]).filter(z=>z.id!==s.id&&!z.done&&paHard(z)).map(z=>[t,z]));
+    if(nx.length)o.push({label:"Nächste Tage entschärfen",text:`Nach Krankheit erst locker: ${nx.map(([t,z])=>`${paDow(t)} „${z.title}“`).join(", ")} wird locker und kürzer. Wieder voll trainieren, wenn du 24 Stunden fieberfrei bist und Ruhepuls und Gefühl passen.`,
+      ops:[...rmSrc,...nx.map(([t,z])=>op.rep(t,z.id,paEasy(z,.5)))]})}
+  if(hurt){const nx=paDays(today,end).flatMap(t=>(dayDoc(t).sessions||[]).filter(z=>z.id!==s.id&&!z.done&&z.sport===s.sport&&s.sport==="run").map(z=>[t,z]));
+    if(nx.length)o.push({label:"Läufe bis Sonntag ersetzen",text:`Schmerz geht vor: ${nx.length} Lauf${nx.length>1?"einheiten werden":"einheit wird"} zu lockerem Radfahren (gleiche Zeit). Melde dich bei deinem Coach, wenn es nicht besser wird.`,
+      ops:[...rmSrc,...nx.map(([t,z])=>op.rep(t,z.id,paCross(z)))]})}
+  o.push({label:"Nicht nachholen",text:sick||hurt?"Richtig so: Gesundheit zuerst, die Einheit wird nicht nachgeholt."
+    :hard?"Eine Key-Einheit holt man nicht um jeden Preis nach. Wenn die Woche schon voll ist, lass sie weg.":"Lockere Einheiten musst du nicht nachholen. Einfach weiter nach Plan.",ops:null});
+  return o}
+
+function paCard(){
+  const st=paSt(),iss=paIssues(),today=mToday();
+  const ap=(st.applied||[]).filter(a=>(a.ts||"").slice(0,10)>=iso(addDays(new Date(),-2)));
+  if(!iss.length&&!ap.length)return"";
+  const head={missed:"Verpasst",skip:"Fällt aus",form:"Tagesform heute schwach"};
+  let h=`<div class="card pacard"><div class="mh"><div class="mamp pa">⇄</div><div style="flex:1"><b style="font-size:.92rem">Plan anpassen?</b>
+    <div class="d">${iss.length?`${iss.length>1?iss.length+" Ausfälle":"Ein Ausfall"} mit Vorschlägen. Dein Plan ändert sich erst, wenn du „Übernehmen“ tippst.`:"Übernommene Änderungen"}</div></div></div>`;
+  iss.forEach(x=>{const opts=paOptions(x);S.paOpts=S.paOpts||{};S.paOpts[x.key]=opts;
+    const why=x.type==="form"?(x.pain>=5?`Schmerz ${x.pain}/10`:`Morgen-Check Ø ${x.avg.toFixed(1)}/5`):(x.reason?PA_R[x.reason]:"");
+    h+=`<div class="msug"><b>${head[x.type]}: ${esc(x.s.title)} <span class="d" style="font-weight:400">· ${paDow(x.date)} ${fmtDate(parseIso(x.date))}${why?" · "+esc(why):""}</span></b>
+      ${x.type==="missed"?`<div class="d" style="margin:2px 0 4px">Nicht gemacht oder nur nicht abgehakt? <button class="lnk" data-act="padone" data-k="${esc(x.key)}">War erledigt ✓</button>${x.reason?"":` · <button class="lnk" data-act="pawhy" data-date="${x.date}" data-id="${esc(x.s.id)}">Grund angeben</button>`}</div>`:""}
+      ${opts.map((p,i)=>`<div class="paopt${i===0?" rec":""}"><div><b>${esc(p.label)}${i===0?' <span class="parec">Empfehlung</span>':""}</b><span>${esc(p.text)}</span></div>
+        <button class="btn sm${i===0?"":" ghost"}" data-act="${p.ops?"paapply":"padismiss"}" data-k="${esc(x.key)}" data-i="${i}">${p.ops?"Übernehmen":"OK"}</button></div>`).join("")}</div>`});
+  ap.forEach((a,i)=>{h+=`<div class="msug"><span>✓ ${esc(a.title)}</span> <button class="lnk" data-act="paundo" data-ts="${esc(a.ts)}">rückgängig</button></div>`});
+  return h+`</div>`}
+
+async function paApply(key,i){
+  const p=S.paOpts&&S.paOpts[key]&&S.paOpts[key][i];if(!p||!p.ops)return;
+  const docs={};const get=d=>docs[d]||(docs[d]=clone(dayDoc(d)));
+  for(const q of p.ops){const doc=get(q.date);doc.date=q.date;doc.sessions=doc.sessions||[];const k=doc.sessions.findIndex(z=>z.id===(q.rm||q.rep));
+    if((q.rm||q.rep)&&k>=0&&doc.sessions[k].done){toast("Eine Einheit ist inzwischen erledigt, Vorschlag passt nicht mehr");return}
+    if(q.rm){if(k>=0)doc.sessions.splice(k,1)}
+    else if(q.rep){let nid=q.s.id||q.rep;if(doc.sessions.some((z,j)=>j!==k&&z.id===nid))nid=uid();const ns={...clone(q.s),id:nid,done:false};
+      if(k>=0)doc.sessions[k]=ns;else doc.sessions.push(ns)}
+    else if(q.add){if(!q.add.id||doc.sessions.some(z=>z.id===q.add.id))q.add={...q.add,id:uid()};doc.sessions.push({...clone(q.add),done:false})}}
+  const st=clone(paSt());st.applied=st.applied||[];
+  const prev={};Object.keys(docs).forEach(d=>prev[d]=clone(dayDoc(d)));
+  const x=paIssues().find(z=>z.key===key);
+  st.applied.push({key,title:`${p.label}${x?": "+x.s.title:""}`,ts:new Date().toISOString(),days:prev});
+  for(const d of Object.keys(docs))await saveDay(d,docs[d]);
+  await paSave(st);toast("Plan angepasst")}
+async function paUndo(ts){
+  const st=clone(paSt());const a=(st.applied||[]).find(z=>z.ts===ts);if(!a)return;
+  for(const [d,prev] of Object.entries(a.days||{})){const cur=dayDoc(d);const doneNow=(cur.sessions||[]).filter(z=>z.done);
+    const doc=clone(prev);doc.sessions=(doc.sessions||[]).map(z=>doneNow.find(c=>c.id===z.id)||z);
+    doneNow.forEach(c=>{if(!doc.sessions.some(z=>z.id===c.id))doc.sessions.push(c)});await saveDay(d,doc)}
+  st.applied=st.applied.filter(z=>z.ts!==ts);await paSave(st);toast("Rückgängig gemacht")}
+async function paDismiss(key){const st=clone(paSt());st.dismissed=st.dismissed||{};st.dismissed[key]=new Date().toISOString();await paSave(st);toast("Alles klar, kein Nachholen")}
+async function paMarkDone(key){const [,d,id]=key.split("|");const doc=clone(dayDoc(d));const s=(doc.sessions||[]).find(z=>z.id===id);if(!s)return;
+  s.done=true;await saveDay(d,doc);toast("Als erledigt markiert")}
+function paSkipSheet(date,id){
+  const s=(dayDoc(date).sessions||[]).find(z=>z.id===id);if(!s)return;const cur=paSkip(date,id);
+  openSheet(`<h2>${date<mToday()?"Warum ausgefallen?":"Einheit fällt aus"}</h2><p class="tag">${esc(s.title)} · ${paDow(date)} ${fmtDate(parseIso(date))}</p>
+    <p style="font-size:.86rem;color:var(--ink-soft)">Dein Plan bleibt wie er ist. Oben im Kalender bekommst du passende Vorschläge, z. B. Nachholen an einem anderen Tag, und entscheidest selbst.</p>
+    <div class="btns">${Object.entries(PA_R).map(([k,v])=>`<button class="btn${cur&&cur.reason===k?"":" ghost"}" data-r="${k}">${v}</button>`).join("")}
+    ${cur?`<button class="btn ghost" data-r="">Doch nicht, findet statt</button>`:""}</div>`,el=>{
+    el.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{const st=clone(paSt());st.skips=st.skips||{};const k=date+"|"+id;
+      if(b.dataset.r)st.skips[k]={reason:b.dataset.r,ts:new Date().toISOString()};else delete st.skips[k];
+      Object.keys(st.dismissed||{}).forEach(z=>{if(z.endsWith("|"+date+"|"+id))delete st.dismissed[z]});
+      closeSheet();S.view="plan";S.weekStart=mondayOf(new Date());await paSave(st);window.scrollTo(0,0);if(b.dataset.r)toast("Vorschläge stehen oben im Kalender")})})}
+
 // ---------- Render ----------
 function render(){
   document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===S.view));
@@ -715,7 +879,7 @@ function renderPlan(){
     const lm=S.log.filter(e=>e.date===key).reduce((a,e)=>a+(+e.dur||0),0);
     days.push({dt,key,ss,dk,dm,lm})}
   const doneM=days.reduce((a,x)=>a+x.lm,0);
-  let h=iso(mondayOf(new Date()))===iso(ws)?morningCard():"";
+  let h=iso(mondayOf(new Date()))===iso(ws)?morningCard()+paCard():"";
   h+=`<div class="weeknav"><button class="iconbtn" data-act="wprev" aria-label="Vorwoche">‹</button>
     <h2>${fmtDate(ws)} – ${fmtDate(we)}${we.getFullYear()}</h2>
     <button class="iconbtn" data-act="wnext" aria-label="Nächste Woche">›</button></div>
@@ -728,9 +892,9 @@ function renderPlan(){
       <span class="meta num">${x.lm?"✓ "+fmtDur(x.lm)+" · ":""}${x.ss.length?fmtDur(x.dm)+" geplant · "+fmtK(x.dk)+" kcal":"Ruhetag"}</span></div>
       ${(()=>{const n=dayNutrition(x.key);return `<button class="nchip t-${n.cls}" data-act="nut" data-date="${x.key}">${n.type} · Essen ›</button>`})()}`;
     x.ss.forEach(s=>{const k=sessKcal(s),mi=sessMin(s);
-      h+=`<div class="sess${s.done?" done":""}"><div class="stripe" style="background:${sportColor(s.sport)}"></div>
+      h+=`<div class="sess${s.done?" done":""}${!s.done&&paSkip(x.key,s.id)?" skip":""}"><div class="stripe" style="background:${sportColor(s.sport)}"></div>
         <div class="body" data-act="sess" data-date="${x.key}" data-id="${s.id}">
-          <div class="t">${s.time?`<span class="num">${esc(s.time)}</span> · `:""}${esc(s.title)}${s.key?'<span class="key">KEY</span>':""}</div>
+          <div class="t">${s.time?`<span class="num">${esc(s.time)}</span> · `:""}${esc(s.title)}${s.key?'<span class="key">KEY</span>':""}${paSkip(x.key,s.id)?`<span class="pask">fällt aus</span>`:""}${s.movedFrom?`<span class="pamv">↪ von ${paDow(s.movedFrom)}</span>`:""}</div>
           <div class="d"><span class="tag">${esc(SPORTS[s.sport]||"")}</span>${mi?" · "+fmtDur(mi):""}${k?" · "+fmtK(k)+" kcal":""}${whereTag(whereOf(s))}</div>${eqChips(sessEq(s))}</div>
         <button class="chk${s.done?" on":""}" data-act="toggle" data-date="${x.key}" data-id="${s.id}" aria-label="Erledigt">${s.done?"✓":""}</button></div>`});
     h+=`<button class="add" data-act="addsess" data-date="${x.key}">+ Einheit</button></section>`});
@@ -1125,7 +1289,8 @@ function sessionSheet(date,id,opt){
     ${w&&w.sport==="bike"&&!s.done?`<button class="btn" data-a="ride">▶ In der App fahren</button>`:""}
     ${w&&(w.sport==="bike"||w.sport==="run")?`<button class="btn gold" data-a="export">${w.sport==="bike"?"Export Garmin/Zwift":"Export Garmin"}</button>`:""}
     ${s.sport!=="other"||w?`<button class="btn ghost" data-a="wk">${w?"Workout ändern":"Workout bauen"}</button>`:""}
-    <button class="btn ghost" data-a="edit">Bearbeiten</button><button class="btn ghost" data-a="move">Verschieben</button></div>`;
+    <button class="btn ghost" data-a="edit">Bearbeiten</button><button class="btn ghost" data-a="move">Verschieben</button>
+    ${!s.done&&paTrain(s)?`<button class="btn ghost" data-a="skip">${paSkip(date,id)?"Fällt aus ✓ ändern":"Fällt aus …"}</button>`:""}</div>`;
   if(le){const j=h.indexOf("</h2>")+5;
     h=h.slice(0,j)+fbTabs(le.id,opt&&opt.tab)+`<div data-pane="main">`+h.slice(j)+`</div><div data-pane="fb" hidden></div>`}
   openSheet(h,el=>{
@@ -1137,6 +1302,7 @@ function sessionSheet(date,id,opt){
     {const wk=el.querySelector('[data-a="wk"]');if(wk)wk.onclick=()=>sessionWorkoutSheet(date,s)}
     const al=el.querySelector('[data-a="editlog"]');if(al)al.onclick=()=>{const e=logFor(date,id);if(e)logSheet(e,false)};
     el.querySelector('[data-a="move"]').onclick=()=>moveSheet(date,s);
+    {const sk=el.querySelector('[data-a="skip"]');if(sk)sk.onclick=()=>paSkipSheet(date,id)}
   })}
 function logFor(date,id){return S.log.find(e=>e.sessionId===id&&(!e.date||e.date===date))||S.log.find(e=>e.id==="l"+id)}
 function actualHtml(date,id){
@@ -1696,6 +1862,11 @@ document.getElementById("main").addEventListener("click",e=>{
   else if(a==="mapply")morningApply(+t.dataset.i);
   else if(a==="mundo")morningUndo(+t.dataset.i);
   else if(a==="mfold"){S.mFold=!S.mFold;render()}
+  else if(a==="paapply")paApply(t.dataset.k,+t.dataset.i);
+  else if(a==="padismiss")paDismiss(t.dataset.k);
+  else if(a==="paundo")paUndo(t.dataset.ts);
+  else if(a==="padone")paMarkDone(t.dataset.k);
+  else if(a==="pawhy")paSkipSheet(t.dataset.date,t.dataset.id);
   else if(a==="toggle")toggleDone(t.dataset.date,t.dataset.id);
   else if(a==="sess")sessionSheet(t.dataset.date,t.dataset.id);
   else if(a==="addsess")editSessionSheet(t.dataset.date,null);
