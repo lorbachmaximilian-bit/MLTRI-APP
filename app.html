@@ -1515,7 +1515,7 @@ async function bookingSheet(){
       <div class="grid2"><div><label>Tag</label><input id="rd" type="date" min="${iso(new Date())}"></div><div><label>Uhrzeit</label><input id="rt" type="time" step="900"></div></div>
       <label>Nachricht</label><textarea id="rn" placeholder="z. B. auch andere Zeiten am Wochenende möglich"></textarea>
       <div class="btns"><button class="btn ghost" type="button" id="rgo">Anfrage senden</button></div></details>
-    <p class="tag" style="margin-top:12px">Personal Trainings vor Ort finden im Raum Willich statt und kosten 55–70 € pro Termin. Calls im Rahmen deines Coachings sind inklusive.</p>`,el=>{
+    <p class="tag" style="margin-top:12px">Personal Trainings vor Ort finden im Raum Mönchengladbach, Wegberg, Erkelenz und Viersen statt und kosten 55–70 € pro Termin. Calls im Rahmen deines Coachings sind inklusive.</p>`,el=>{
     const bg=el.querySelector("#bgo");
     if(bg)bg.onclick=async()=>{const r=el.querySelector('input[name="slot"]:checked');if(!r){toast("Bitte einen Termin wählen");return}
       try{const ok=await window.triClient.book(+r.value,el.querySelector("#bnote").value);
@@ -1540,7 +1540,7 @@ function renderCoachSlots(){
     <form id="slform"><div class="grid2"><div><label>Art</label><select name="kind">${Object.entries(KSHORT).map(([k,v])=>`<option value="${k}"${k==="call"?" selected":""}>${v}</option>`).join("")}</select></div>
     <div><label>Dauer (min)</label><input name="mins" type="number" value="30" min="10" max="240" step="5"></div>
     <div><label>Tag</label><input name="day" type="date" min="${iso(new Date())}" required></div><div><label>Uhrzeit</label><input name="time" type="time" step="900" required></div></div>
-    <label>Ort / Link (freiwillig)</label><input name="place" placeholder="z. B. Zoom-Link, Sportpark Willich">
+    <label>Ort / Link (freiwillig)</label><input name="place" placeholder="z. B. Zoom-Link oder Treffpunkt">
     <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="weekly" style="width:auto"> die nächsten 4 Wochen jeweils zur selben Zeit</label>
     <div class="btns"><button class="btn" type="submit">Freien Termin einstellen</button></div></form>
     <p class="tag" style="margin:8px 0 0">Deine Athleten sehen freie Termine in ihrer App und buchen sie direkt. Wunschtermine kommen hier als Anfrage an.</p>
@@ -1779,7 +1779,7 @@ function contractText(v){
   return`Coaching-Vereinbarung
 
 zwischen
-${s.name||"Maximilian Lorbach"}${/ML Tri/.test(s.name||"")?"":", ML Tri Coaching"}, ${(s.address||"Kirchhofstraße 25A, 47877 Willich").replace(/\n/g,", ")}
+${s.name||"Maximilian Lorbach"}${/ML Tri/.test(s.name||"")?"":", ML Tri Coaching"}, ${(s.address||"In Busch 18a, 41844 Wegberg").replace(/\n/g,", ")}
 (im Folgenden „Coach“)
 
 und
@@ -1864,7 +1864,7 @@ function renderInvoices(){
   <div class="btns"><button class="btn ghost" type="button" data-cx="csv">CSV ${X.yr} (Steuerberater)</button><button class="btn ghost" type="button" data-cx="archive">Archiv-Export (alles)</button></div>
   <h3 class="sectiontitle">Rechnungsdaten</h3><form class="card" id="sellform">
     <label>Name / Firma</label><input name="name" value="${esc(s.name||"Maximilian Lorbach · ML Tri Coaching")}">
-    <label>Anschrift</label><textarea name="address">${esc(s.address||"Kirchhofstraße 25A\n47877 Willich")}</textarea>
+    <label>Anschrift</label><textarea name="address">${esc(s.address||"In Busch 18a\n41844 Wegberg")}</textarea>
     <div class="grid2"><div><label>Steuernummer</label><input name="tax_no" value="${esc(s.tax_no||"")}" placeholder="vom Finanzamt"></div><div><label>E-Mail</label><input name="email" value="${esc(s.email||"kontakt@mltricoaching.de")}"></div>
     <div><label>IBAN</label><input name="iban" value="${esc(s.iban||"")}"></div><div><label>Bank</label><input name="bank" value="${esc(s.bank||"")}"></div></div>
     <div class="btns"><button class="btn" type="submit">Speichern</button></div></form>
