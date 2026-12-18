@@ -154,6 +154,7 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     slotSet:async(slot,status)=>{const{data,error}=await sb.rpc("slot_set",{slot,new_status:status});if(error)throw error;return data},
     stats:async()=>{const{data,error}=await sb.rpc("page_stats");if(error)throw error;return data||{}},
     uiStats:async days=>{const{data,error}=await sb.rpc("ui_stats",{days:days||30});if(error)throw error;return data||{}},
+    chatInbox:async()=>{const{data,error}=await sb.rpc("coach_chat_inbox");if(error)throw error;return data||[]},
     legal:async()=>{const{data,error}=await sb.rpc("legal_coach");if(error)throw error;return data||[]},
     view:id=>{if(id)sessionStorage.setItem(ACT,id);else sessionStorage.removeItem(ACT);location.reload()},
     acting:()=>acting
