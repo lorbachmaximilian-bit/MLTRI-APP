@@ -276,6 +276,7 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
 .rstep{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0}
 .rstep .t{font-weight:700}.rstep .n{font-size:.86rem;color:var(--ink-soft);margin-top:2px}.rstep .nx{font-size:.78rem;color:var(--ink-soft);margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
 .rprog{position:relative;margin:8px 0}.rprog .mk{position:absolute;top:0;bottom:0;width:2px;background:var(--danger)}
+.rcfg{margin-bottom:8px}.rcfg .t{font-weight:600;margin-bottom:6px}.rcfg .t span{font-weight:400;font-size:.74rem;color:var(--ink-soft)}.rcfg .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.rcfg .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 10px;font:inherit;font-size:.8rem;cursor:pointer}.rcfg .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rctl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}.rctl .btn{padding:12px 4px}
 .sectiontitle{font-size:.95rem;margin:18px 2px 8px}
 .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
@@ -391,9 +392,9 @@ function btWhy(){const ua=navigator.userAgent||"",ios=/iPad|iPhone|iPod/.test(ua
   if(/Firefox/.test(ua))return "Firefox kann kein Bluetooth. Öffne die App in Chrome (Android, Windows, Mac), dann kannst du den Trainer direkt verbinden. Der geführte Modus läuft trotzdem: Timer, Zielwatt und Signalton – den ERG-Wert stellst du von Hand ein.";
   return "Dieser Browser erlaubt keinen Bluetooth-Zugriff. Mit Chrome (Android, Windows, Mac) oder Bluefy (iPad/iPhone) kannst du den Trainer direkt verbinden. Der geführte Modus läuft trotzdem: Timer, Zielwatt und Signalton – den ERG-Wert stellst du von Hand ein."}
 function btQ(fn){BT.q=BT.q.then(()=>Promise.race([Promise.resolve().then(fn),new Promise(r=>setTimeout(r,1500))])).catch(e=>{console.warn(e)});return BT.q}
-function parseIBD(dv){const f=dv.getUint16(0,true);let i=2;if(!(f&1))i+=2;if(f&2)i+=2;if(f&4){BT.c=dv.getUint16(i,true)/2;i+=2}if(f&8)i+=2;if(f&16)i+=3;if(f&32)i+=2;
+function parseIBD(dv){const f=dv.getUint16(0,true);let i=2;if(!(f&1)){BT.v=dv.getUint16(2,true)/100;i+=2}if(f&2)i+=2;if(f&4){BT.c=dv.getUint16(i,true)/2;i+=2}if(f&8)i+=2;if(f&16)i+=3;if(f&32)i+=2;
   if(f&64){BT.p=dv.getInt16(i,true);i+=2}if(f&128)i+=2;if(f&256)i+=5;if(f&512&&i<dv.byteLength&&!BT.hrDev){BT.h=dv.getUint8(i)}BT.t=Date.now()}
-function parseFEC(dv){const b=new Uint8Array(dv.buffer);if(b.length<12||b[0]!==0xA4)return;if(b[4]===0x19){BT.c=b[6];BT.p=b[9]|((b[10]&0x0F)<<8);BT.t=Date.now()}}
+function parseFEC(dv){const b=new Uint8Array(dv.buffer);if(b.length<12||b[0]!==0xA4)return;if(b[4]===0x10){BT.v=(b[8]|(b[9]<<8))*0.0036;BT.t=Date.now()}if(b[4]===0x19){BT.c=b[6];BT.p=b[9]|((b[10]&0x0F)<<8);BT.t=Date.now()}}
 const U=n=>"0000"+n.toString(16).padStart(4,"0")+"-0000-1000-8000-00805f9b34fb";
 const FTMS_SVC=U(0x1826),FTMS_IBD=U(0x2AD2),FTMS_CP=U(0x2AD9),HR_SVC=U(0x180D),HR_MEAS=U(0x2A37);
 function btErr(e){if(!e)return "unbekannt";const n=e.name&&e.name!=="Error"?e.name+": ":"";return n+(e.message||String(e))}
@@ -423,7 +424,7 @@ async function btTrainer(){
   let fErr=null;
   try{await btFTMS(g)}catch(e){fErr=e;console.warn(e);BT.cp=null;BT.mode=null}
   if(!BT.mode){try{await btFEC(g)}catch(e){try{dev.gatt.disconnect()}catch(_){}throw new Error(btErr(fErr)+" | "+btErr(e))}}
-  BT.status=(dev.name||"Trainer")+" verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";if(R)btSetPower(rideTarget());drawRide()}
+  BT.status=(dev.name||"Trainer")+" verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";if(R)btApply();drawRide()}
 async function btHR(){
   if(!navigator.bluetooth)throw new Error("nobt");
   const dev=await btStep("Gerät wählen",()=>navigator.bluetooth.requestDevice({filters:[{services:[HR_SVC]}],optionalServices:[HR_SVC]}));
@@ -439,53 +440,108 @@ function btSetPower(w){w=Math.max(0,Math.round(w));
   if(BT.mode==="ftms"&&BT.cp){const b=new DataView(new ArrayBuffer(3));b.setUint8(0,0x05);b.setInt16(1,w,true);const cp=BT.cp;return btQ(()=>btAck(w,btW(cp,b.buffer)))}
   if(BT.mode==="fec"&&BT.fec){const q=w*4;const m=[0xA4,0x09,0x4F,0x05,0x31,0xFF,0xFF,0xFF,0xFF,0xFF,q&0xFF,(q>>8)&0xFF];let c=0;m.forEach(x=>c^=x);m.push(c);
     const ch=BT.fec;return btQ(()=>btAck(w,btFecWrite(ch,new Uint8Array(m))))}}
+function btSetGrade(g){g=Math.max(-10,Math.min(20,g));
+  if(BT.mode==="ftms"&&BT.cp){const b=new DataView(new ArrayBuffer(7));b.setUint8(0,0x11);b.setInt16(1,0,true);b.setInt16(3,Math.round(g*100),true);b.setUint8(5,40);b.setUint8(6,51);const cp=BT.cp;
+    return btQ(()=>btAck("Steigung "+g+" %",btW(cp,b.buffer)))}
+  if(BT.mode==="fec"&&BT.fec){const r=Math.round((g+200)*100);const m=[0xA4,0x09,0x4F,0x05,0x33,0xFF,0xFF,0xFF,0xFF,r&0xFF,(r>>8)&0xFF,80];let c=0;m.forEach(x=>c^=x);m.push(c);
+    const ch=BT.fec;return btQ(()=>btAck("Steigung "+g+" %",btFecWrite(ch,new Uint8Array(m))))}}
+function btApply(){if(!R||!BT.mode)return;return R.erg?btSetPower(rideTarget()):btSetGrade(R.grade)}
 let R=null,RT=null,AC=null,WL=null;
 function beep(n,f){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f||880;o.connect(g);g.connect(AC.destination);
   const t=AC.currentTime+i*.22;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.16);o.start(t);o.stop(t+.18)}}catch(e){}
   try{navigator.vibrate&&navigator.vibrate(n>1?[120,80,120]:80)}catch(e){}}
 function rideTarget(){if(!R)return 0;const s=R.steps[R.idx];if(!s)return 0;return stepMid(s)/100*S.settings.ftp*(1+R.off/100)}
 function startRide(w,date,sessionId){
-  R={w,date:date||iso(new Date()),sessionId:sessionId||"",steps:flatten(w.steps).filter(s=>+s.dur>0),idx:0,stepT:0,el:0,run:false,off:0,smp:[],started:0};
+  R={erg:true,grade:0,lap:0,cfg:false,w,date:date||iso(new Date()),sessionId:sessionId||"",steps:flatten(w.steps).filter(s=>+s.dur>0),idx:0,stepT:0,el:0,run:false,off:0,smp:[],started:0};
   R.total=R.steps.reduce((a,s)=>a+(+s.dur||0),0);closeSheet();drawRide();
   try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>WL=l).catch(()=>{})}catch(e){}}
-function rideTick(){if(!R||!R.run)return;const s=R.steps[R.idx];R.el++;R.stepT++;if(R.el%10===0&&BT.mode)btSetPower(rideTarget());
-  const live=Date.now()-BT.t<4000;R.smp.push({p:live?BT.p:0,c:live?BT.c:0,h:BT.h||0,a:s&&s.type==="active"?1:0});
+function rideTick(){if(!R||!R.run)return;const s=R.steps[R.idx];R.el++;R.stepT++;if(R.el%10===0)btApply();
+  const live=Date.now()-BT.t<4000;R.smp.push({p:live?BT.p:0,c:live?BT.c:0,v:live?(BT.v||0):0,h:BT.h||0,a:s&&s.type==="active"?1:0});
   const left=(+s.dur||0)-R.stepT;if(left>0&&left<=3)beep(1,660);
-  if(left<=0){R.idx++;R.stepT=0;if(R.idx>=R.steps.length){R.run=false;beep(3,990);drawRide(true);return}beep(2,990);btSetPower(rideTarget())}
+  if(left<=0){R.idx++;R.stepT=0;if(R.idx>=R.steps.length){R.run=false;beep(3,990);drawRide(true);return}R.lap=R.smp.length;beep(2,990);btApply()}
   drawRide()}
 function mmss(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return (h?h+":"+pad(m):m)+":"+pad(x)}
 function avgLast(n,k){const a=R.smp.slice(-n);return a.length?a.reduce((x,y)=>x+y[k],0)/a.length:0}
+const RIDE_DEF=["target","p3","stepLeft","cad","total","hr"];
+function rideAvg(a,k,nz){const v=a.map(x=>x[k]).filter(x=>!nz||x>0);return v.length?v.reduce((x,y)=>x+y,0)/v.length:0}
+function rideNP(a){if(a.length<30)return 0;const pw=a.map(x=>x.p);const r=[];let sum=0;for(let i=0;i<pw.length;i++){sum+=pw[i];if(i>=30)sum-=pw[i-30];if(i>=29)r.push(Math.pow(sum/30,4))}return Math.pow(r.reduce((x,y)=>x+y,0)/r.length,.25)}
+const RIDE_FIELDS=[
+  ["target","Ziel-Watt",1],["p3","Watt (3 s)",1],["stepLeft","Schritt übrig"],["cad","Kadenz"],["total","Gesamt / Dauer"],["hr","Puls"],
+  ["left","Restzeit gesamt"],["avgP","Ø Watt"],["np","NP"],["lapP","Ø Watt Runde"],["avgC","Ø Kadenz"],["lapC","Ø Kadenz Runde"],
+  ["kcal","Kalorien"],["kj","Arbeit (kJ)"],["avgHr","Ø Puls"],["maxP","Max Watt"],["p30","Watt (30 s)"],["ifac","IF"],
+  ["p10","Watt (10 s)"],["pNow","Watt (sofort)"],["pctFtp","% FTP"],["wkg","W/kg"],["zone","Zone"],["tss","TSS"],["lapT","Runde Zeit"],["lapHr","Ø Puls Runde"],
+  ["maxHr","Max Puls"],["maxC","Max Kadenz"],["speed","Tempo"],["avgV","Ø Tempo"],["dist","Distanz"],["el","Fahrzeit"],["step","Schritt Nr."],["next","Nächster Schritt"],["clock","Uhrzeit"]];
+function rideFieldIds(){const f=S.settings.rideFields;return Array.isArray(f)&&f.length?f.filter(k=>RIDE_FIELDS.some(x=>x[0]===k)):RIDE_DEF}
+function rideField(k,c){const a=R.smp,lap=a.slice(R.lap||0),ftp=+S.settings.ftp||1;const n=v=>v?Math.round(v):"–";
+  switch(k){
+    case "target":return R.erg?{l:"Ziel",v:c.tg,u:"Watt"+(R.off?` · ${R.off>0?"+":""}${R.off} %`:""),m:1}:{l:"Steigung (ERG aus)",v:(R.grade>0?"+":"")+R.grade+" %",u:"Ziel wäre "+c.tg+" W",m:1};
+    case "p3":return {l:"Ist (3 s)",v:c.p3||"–",u:"Watt",m:1,cl:c.cl};
+    case "stepLeft":return {l:"Schritt übrig",v:mmss((+c.s.dur||0)-R.stepT)};
+    case "cad":return {l:"Kadenz",v:c.cad||"–",cl:c.cad&&c.cad<85&&c.s.type==="active"?"lo":""};
+    case "total":return {l:"Gesamt",v:mmss(R.el)+" / "+mmss(R.total),sm:1};
+    case "hr":return {l:"Puls",v:BT.h||"–"};
+    case "left":return {l:"Restzeit",v:mmss(Math.max(0,R.total-R.el))};
+    case "avgP":return {l:"Ø Watt",v:n(rideAvg(a,"p"))};
+    case "np":return {l:"NP",v:n(rideNP(a))};
+    case "lapP":return {l:"Ø Watt Runde",v:n(rideAvg(lap,"p"))};
+    case "avgC":return {l:"Ø Kadenz",v:n(rideAvg(a,"c",1))};
+    case "lapC":return {l:"Ø Kadenz Runde",v:n(rideAvg(lap,"c",1))};
+    case "kcal":return {l:"Kalorien",v:n(a.reduce((x,y)=>x+y.p,0)/1000),u:"kcal"};
+    case "kj":return {l:"Arbeit",v:n(a.reduce((x,y)=>x+y.p,0)/1000),u:"kJ"};
+    case "avgHr":return {l:"Ø Puls",v:n(rideAvg(a,"h",1))};
+    case "maxP":return {l:"Max Watt",v:a.length?Math.max(...a.map(x=>x.p))||"–":"–"};
+    case "p30":return {l:"Watt (30 s)",v:R.run?n(avgLast(30,"p")):"–"};
+    case "ifac":{const np=rideNP(a);return {l:"IF",v:np?(np/ftp).toFixed(2):"–"}}
+    case "p10":return {l:"Watt (10 s)",v:R.run?n(avgLast(10,"p")):"–"};
+    case "pNow":return {l:"Watt jetzt",v:Date.now()-BT.t<4000?n(BT.p):"–"};
+    case "pctFtp":return {l:"% FTP (3 s)",v:c.p3?Math.round(c.p3/ftp*100)+" %":"–"};
+    case "wkg":{const kg=+S.settings.weight||0;return {l:"W/kg (3 s)",v:c.p3&&kg?(c.p3/kg).toFixed(2):"–"}}
+    case "zone":{const x=c.p3/ftp*100;const z=!c.p3?"–":x<55?"Z1":x<75?"Z2":x<90?"Z3":x<105?"Z4":x<120?"Z5":"Z6";return {l:"Zone (3 s)",v:z}}
+    case "tss":{const np=rideNP(a);return {l:"TSS",v:np?Math.round(R.el*np*(np/ftp)/(ftp*36)):"–"}}
+    case "lapT":return {l:"Runde Zeit",v:mmss(R.stepT)};
+    case "lapHr":return {l:"Ø Puls Runde",v:n(rideAvg(lap,"h",1))};
+    case "maxHr":return {l:"Max Puls",v:a.length?Math.max(...a.map(x=>x.h))||"–":"–"};
+    case "maxC":return {l:"Max Kadenz",v:a.length?Math.max(...a.map(x=>x.c))||"–":"–"};
+    case "speed":return {l:"Tempo",v:Date.now()-BT.t<4000&&BT.v?BT.v.toFixed(1):"–",u:"km/h"};
+    case "avgV":return {l:"Ø Tempo",v:(v=>v?v.toFixed(1):"–")(rideAvg(a,"v",1)),u:"km/h"};
+    case "dist":return {l:"Distanz",v:(a.reduce((x,y)=>x+(y.v||0),0)/3600).toFixed(1),u:"km"};
+    case "el":return {l:"Fahrzeit",v:mmss(R.el)};
+    case "step":return {l:"Schritt",v:(R.idx+1)+" / "+R.steps.length};
+    case "next":{const nx=R.steps[R.idx+1];return {l:"Danach",v:nx?Math.round(stepMid(nx)/100*ftp*(1+R.off/100))+" W":"Ende",u:nx?fmtSec(+nx.dur):""}}
+    case "clock":return {l:"Uhrzeit",v:new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}}
+  return null}
+function rideBoxes(c){return rideFieldIds().map(k=>rideField(k,c)).filter(Boolean).map(f=>`<div class="rbox${f.m?" main":""} ${f.cl||""}"><span>${esc(f.l)}</span><b${f.sm?' style="font-size:1.6rem"':""}>${esc(String(f.v))}</b>${f.u?`<span>${esc(f.u)}</span>`:""}</div>`).join("")}
+function rideCfg(){const on=rideFieldIds();return `<div class="card rcfg"><div class="t">Anzeige wählen <span>(Reihenfolge = Antippen-Reihenfolge)</span></div><div class="chips">${RIDE_FIELDS.map(([k,l])=>`<button class="chip${on.includes(k)?" on":""}" data-rf="${k}">${on.includes(k)?(on.indexOf(k)+1)+". ":""}${esc(l)}</button>`).join("")}</div><div class="btns"><button class="btn ghost sm" data-r="fdef">Standard</button><button class="btn sm" data-r="fields">Fertig</button></div></div>`}
 function drawRide(finished){
   const root=document.getElementById("rideRoot");if(!R){root.innerHTML="";return}
   const s=R.steps[R.idx],nx=R.steps[R.idx+1],tg=Math.round(rideTarget());const p3=R.run?Math.round(avgLast(3,"p")):Math.round(BT.p||0);
   const cl=!tg||!p3?"":Math.abs(p3-tg)<=tg*.05?"ok":p3<tg?"lo":"hi";const cad=Math.round(R.run?avgLast(3,"c"):BT.c||0);
   const done=finished||R.idx>=R.steps.length;const prog=R.total?Math.min(1,R.el/R.total):0;const pol=document.permissionsPolicy||document.featurePolicy;const nobt=!navigator.bluetooth||(pol&&pol.allowsFeature&&!pol.allowsFeature("bluetooth"));
   root.innerHTML=`<div id="ride"><div class="rw">
-    <div class="rtop"><h2>${esc(R.w.name)}</h2><button class="iconbtn" data-r="close" aria-label="Schließen">✕</button></div>
+    <div class="rtop"><h2>${esc(R.w.name)}</h2><div style="display:flex;gap:6px"><button class="btn sm ghost" data-r="fields">⚙ Anzeige</button><button class="iconbtn" data-r="close" aria-label="Schließen">✕</button></div></div>
     ${nobt?`<div class="banner">${btWhy()}</div>`:
-    `<div class="rconn"><button class="btn sm ${BT.mode?"ghost":""}" data-r="trainer">${BT.mode?"✓ Trainer":"Trainer verbinden"}</button><button class="btn sm ${BT.hrDev?"ghost":"ghost"}" data-r="hr">${BT.hrDev?"✓ Puls":"Pulsgurt (optional)"}</button></div>
-    <div class="rstat">${esc(BT.status||"Trainer einschalten, dann verbinden. Garmin kann parallel über ANT+ aufzeichnen.")}${BT.mode&&BT.ack?esc(" · ERG "+BT.ack.w+" W "+BT.ack.s):""}</div>`}
+    `<div class="rconn"><button class="btn sm ${BT.mode?"ghost":""}" data-r="trainer">${BT.mode?"✓ Trainer":"Trainer verbinden"}</button><button class="btn sm ${BT.hrDev?"ghost":"ghost"}" data-r="hr">${BT.hrDev?"✓ Puls":"Pulsgurt (optional)"}</button><button class="btn sm ${R.erg?"":"ghost"}" data-r="erg">${R.erg?"ERG an":"ERG aus"}</button></div>
+    <div class="rstat">${esc(BT.status||"Trainer einschalten, dann verbinden. Garmin kann parallel über ANT+ aufzeichnen.")}${BT.mode&&BT.ack?esc(" · "+(typeof BT.ack.w==="number"?"ERG "+BT.ack.w+" W":BT.ack.w)+" "+BT.ack.s):""}</div>`}
     ${done?`<div class="card" style="text-align:center"><h3>Workout fertig 💪</h3><p style="margin:6px 0 12px;color:var(--ink-soft)">${mmss(R.el)} gefahren</p><button class="btn" data-r="save">Speichern + Tagebuch</button></div>`:`
-    <div class="rbig"><div class="rbox main"><span>Ziel</span><b>${tg}</b><span>Watt${R.off?` · ${R.off>0?"+":""}${R.off} %`:""}</span></div>
-      <div class="rbox main ${cl}"><span>Ist (3 s)</span><b>${p3||"–"}</b><span>Watt</span></div>
-      <div class="rbox"><span>Schritt übrig</span><b>${mmss((+s.dur||0)-R.stepT)}</b></div>
-      <div class="rbox ${cad&&cad<85&&s.type==="active"?"lo":""}"><span>Kadenz</span><b>${cad||"–"}</b></div>
-      <div class="rbox"><span>Gesamt</span><b style="font-size:1.6rem">${mmss(R.el)} / ${mmss(R.total)}</b></div>
-      <div class="rbox"><span>Puls</span><b>${BT.h||"–"}</b></div></div>
+    ${R.cfg?rideCfg():""}<div class="rbig">${rideBoxes({tg,p3,cl,cad,s})}</div>
     <div class="rstep"><div class="t">${TYPES[s.type]||""} · Schritt ${R.idx+1}/${R.steps.length}</div>${s.note?`<div class="n">${esc(s.note)}</div>`:""}
       ${nx?`<div class="nx">Danach: ${TYPES[nx.type]||""} ${fmtSec(+nx.dur)} @ ${Math.round(stepMid(nx)/100*S.settings.ftp*(1+R.off/100))} W${nx.note?" · "+esc(nx.note):""}</div>`:""}</div>
     <div class="rprog">${profileSvg(R.w,true)}<div class="mk" style="left:${(prog*100).toFixed(2)}%"></div></div>
-    <div class="rctl"><button class="btn ghost" data-r="minus">−5 %</button><button class="btn" data-r="play">${R.run?"Pause":(R.el?"Weiter":"Start")}</button><button class="btn ghost" data-r="skip">Skip ⏭</button><button class="btn ghost" data-r="plus">+5 %</button></div>
+    <div class="rctl"><button class="btn ghost" data-r="minus">${R.erg?"−5 %":"− Steigung"}</button><button class="btn" data-r="play">${R.run?"Pause":(R.el?"Weiter":"Start")}</button><button class="btn ghost" data-r="skip">Skip ⏭</button><button class="btn ghost" data-r="plus">${R.erg?"+5 %":"+ Steigung"}</button></div>
     <div class="btns"><button class="btn danger sm" data-r="end">${R.el?"Beenden + speichern":"Abbrechen"}</button></div>`}
   </div></div>`;
   const on=(k,f)=>{const b=root.querySelector(`[data-r="${k}"]`);if(b)b.onclick=f};
   on("close",()=>{if(R.el&&!done&&!confirm("Fahrt verwerfen?"))return;stopRide()});
   on("trainer",()=>{BT.status="Suche Trainer …";drawRide();btTrainer().catch(e=>{BT.status=e.message==="nobt"?"Bluetooth nicht verfügbar":(e.name==="NotFoundError"||/cancel/i.test(e.message||"")?"Keinen Trainer gewählt":"Verbindung fehlgeschlagen ("+btErr(e)+"). Tipp: Tacx-App, Zwift & Co. auf allen Geräten schließen, Trainer kurz stromlos machen, dann nochmal.");drawRide()})});
   on("hr",()=>btHR().catch(e=>{BT.status="Pulsgurt: "+btErr(e);drawRide()}));
-  on("play",()=>{R.run=!R.run;if(R.run){if(!RT)RT=setInterval(rideTick,1000);btSetPower(rideTarget());beep(1,880)}drawRide()});
-  on("skip",()=>{R.idx++;R.stepT=0;if(R.idx>=R.steps.length){R.run=false;drawRide(true);return}btSetPower(rideTarget());drawRide()});
-  on("minus",()=>{R.off=Math.max(-30,R.off-5);btSetPower(rideTarget());drawRide()});
-  on("plus",()=>{R.off=Math.min(20,R.off+5);btSetPower(rideTarget());drawRide()});
+  on("play",()=>{R.run=!R.run;if(R.run){if(!RT)RT=setInterval(rideTick,1000);btApply();beep(1,880)}drawRide()});
+  on("skip",()=>{R.idx++;R.stepT=0;R.lap=R.smp.length;if(R.idx>=R.steps.length){R.run=false;drawRide(true);return}btApply();drawRide()});
+  on("minus",()=>{if(R.erg)R.off=Math.max(-30,R.off-5);else R.grade=Math.max(-5,R.grade-1);btApply();drawRide()});
+  on("plus",()=>{if(R.erg)R.off=Math.min(20,R.off+5);else R.grade=Math.min(15,R.grade+1);btApply();drawRide()});
+  on("erg",()=>{R.erg=!R.erg;btApply();drawRide()});
+  on("fields",()=>{R.cfg=!R.cfg;drawRide()});
+  root.querySelectorAll("[data-rf]").forEach(b=>b.onclick=()=>{const k=b.dataset.rf;let f=rideFieldIds().slice();f=f.includes(k)?f.filter(x=>x!==k):[...f,k];saveSettings({...S.settings,rideFields:f});drawRide()});
+  on("fdef",()=>{saveSettings({...S.settings,rideFields:RIDE_DEF.slice()});drawRide()});
   on("end",()=>{if(!R.el){stopRide();return}R.run=false;drawRide(true)});
   on("save",finishRide)}
 function stopRide(){clearInterval(RT);RT=null;R=null;try{WL&&WL.release()}catch(e){}WL=null;drawRide()}
