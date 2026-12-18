@@ -200,6 +200,34 @@ button{background:#c9a227;color:#00432A;font-weight:700}
       const list=(data||[]).map(r=>r.data).filter(w=>w&&w.id&&!w.variantOf);
       localStorage.setItem(LK,JSON.stringify(list));return list}
   };
+  /* Technik-Videos: privater Speicher-Bucket, Zugriff nur Athlet + sein Coach (Regeln in der Datenbank) */
+  const VB="technique-videos";
+  const rpc=async(n,a)=>{const{data,error}=await sb.rpc(n,a);if(error)throw error;return data};
+  window.triVideo={
+    list:async()=>(await rpc("video_list"))||[],
+    storage:()=>rpc("video_storage"),
+    // Platz reservieren, hochladen (mit Fortschritt), fertig melden
+    upload:async(blob,meta,onProgress)=>{
+      const ext=/webm/.test(blob.type)?"webm":/quicktime/.test(blob.type)?"mov":"mp4";
+      const r=await rpc("video_create",{sport:meta.sport,title:meta.title||"",question:meta.question||"",ext,mime:blob.type||"video/mp4",size_bytes:blob.size,duration_s:meta.duration||null});
+      const{data:{session:se}}=await sb.auth.getSession();if(!se)throw new Error("nicht angemeldet");
+      await new Promise((res,rej)=>{const x=new XMLHttpRequest();
+        x.open("POST",SB_URL+"/storage/v1/object/"+VB+"/"+r.path);
+        x.setRequestHeader("Authorization","Bearer "+se.access_token);x.setRequestHeader("apikey",SB_KEY);
+        x.setRequestHeader("Content-Type",blob.type||"video/mp4");x.setRequestHeader("x-upsert","false");x.setRequestHeader("cache-control","3600");
+        x.upload.onprogress=e=>{if(e.lengthComputable&&onProgress)onProgress(e.loaded/e.total)};
+        x.onload=()=>x.status<300?res():rej(new Error("Upload fehlgeschlagen ("+x.status+")"));
+        x.onerror=()=>rej(new Error("Keine Verbindung"));x.send(blob)});
+      if(!(await rpc("video_ready",{video:r.id})))throw new Error("Upload nicht angekommen");
+      return r.id},
+    url:async path=>{const{data,error}=await sb.storage.from(VB).createSignedUrl(path,3*3600);if(error)throw error;return data.signedUrl},
+    noteAdd:(video,t,body)=>rpc("video_note_add",{video,t,body}),
+    noteDel:(video,idx)=>rpc("video_note_del",{video,idx}),
+    feedback:(video,body,done)=>rpc("video_feedback",{video,body,done:!!done}),
+    // Datei löschen; Notizen + Feedback bleiben (dropRow: ganzer Eintrag weg, nur eigene Videos)
+    removeFile:async(v,dropRow)=>{const{error}=await sb.storage.from(VB).remove([v.path]);if(error)throw error;
+      return rpc("video_file_gone",{video:v.id,drop_row:!!dropRow})}
+  };
   window.triIntervals={
     status:async()=>{const{data,error}=await sb.rpc("intervals_status");if(error)throw error;return data},
     save:async key=>{const{data,error}=await sb.rpc("set_intervals_key",{key:key||""});if(error)throw error;return data},
