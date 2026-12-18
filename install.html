@@ -90,6 +90,7 @@ ol{margin:0 0 14px;padding-left:22px}li{margin:6px 0}
   </div>
   <a class="btn" href="coaching.html" style="margin-top:18px">Noch kein Kunde? Coaching buchen</a>
 </div>
+<script src="track.js"></script>
 <script>
 (function(){
   const ua=navigator.userAgent;
@@ -104,6 +105,7 @@ ol{margin:0 0 14px;padding-left:22px}li{margin:6px 0}
   const track=(ev,pg)=>{try{fetch(SB_URL+"/rest/v1/rpc/track",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",apikey:SB_KEY},
     body:JSON.stringify({ev,pg,sr:trSrc()})}).catch(()=>{})}catch(e){}};
   if(!standalone&&!loggedIn())track("view","install");
+  if(!standalone&&!loggedIn()&&window.triTrack){triTrack.start("install");triTrack.step("01 Anleitung geöffnet")} // Klick-Statistik, siehe datenschutz.html
   if(standalone){document.getElementById("done").hidden=false;document.getElementById("steps").hidden=true;return}
   const open=ios?"ios":android?"android":"desktop";
   document.getElementById(open).open=true;
@@ -121,5 +123,6 @@ ol{margin:0 0 14px;padding-left:22px}li{margin:6px 0}
     if(!localStorage.getItem("trisys:inst")){localStorage.setItem("trisys:inst","1");if(!loggedIn())track("install","app")}});
 })();
 </script>
+<p style="text-align:center;font-size:.82rem;opacity:.75;margin:0 0 28px"><a href="agb.html">AGB</a> · <a href="datenschutz.html">Datenschutz</a></p>
 </body>
 </html>

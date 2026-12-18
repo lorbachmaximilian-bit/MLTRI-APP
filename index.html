@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <!-- Lader: Anmeldung, Datenabgleich mit Supabase, startet die App (app_versions in Supabase, sonst app.html). -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="track.js"></script>
 <style>
 body{margin:0;font:16px Inter,system-ui,sans-serif;background:#00432A;color:#fff;display:grid;place-items:center;min-height:100vh}
 .box{width:min(340px,90vw);text-align:center}
@@ -23,6 +24,10 @@ button{background:#c9a227;color:#00432A;font-weight:700}
 .hint{margin-top:22px;font-size:14px}.hint a{color:#c9a227}
 .coach{display:block;margin:18px 0 0;padding:12px;border-radius:12px;border:1.5px solid #c9a227;color:#fff;text-decoration:none;font-size:15px}
 .coach b{color:#c9a227}
+.chk{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:14px;margin:10px 0;line-height:1.4}
+.chk input{width:auto;margin:3px 0 0;flex:none}
+.chk a,.legal a{color:#c9a227}
+.legal{font-size:12px;opacity:.75;margin-top:18px}
 </style>
 <script>
 (function(){
@@ -32,6 +37,11 @@ button{background:#c9a227;color:#00432A;font-weight:700}
   let P="tri:", QK="trisys:queue", SK="trisys:since";
   const AK="trisys:app", ACT="trisys:actas";
   const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  const TT=window.triTrack||{start(){},rebind(){},step(){},click(){},token(){},page(){},off(){}};
+  sb.auth.onAuthStateChange((e,s)=>TT.token(s&&s.access_token));
+  /* AGB / Datenschutz / Gesundheitsdaten: aktueller Stand. Wer den noch nicht bestätigt hat, wird beim Start einmal gefragt. */
+  const LEGAL_VER="2026-12-18";
+  window.triLegal={ver:LEGAL_VER,accept:async(docs,via)=>{const{error}=await sb.rpc("legal_accept",{docs,ver:LEGAL_VER,via:via||"app"});if(error)throw error}};
   let uid=null;
 
   /* ---------- lokaler Speicher (Offline-Cache), gleiche Schnittstelle wie claude.ai ---------- */
@@ -136,6 +146,8 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     slotAdd:async(starts,mins,kind,place)=>{const{data,error}=await sb.rpc("slot_add",{starts,mins,kind,place:place||null});if(error)throw error;return data},
     slotSet:async(slot,status)=>{const{data,error}=await sb.rpc("slot_set",{slot,new_status:status});if(error)throw error;return data},
     stats:async()=>{const{data,error}=await sb.rpc("page_stats");if(error)throw error;return data||{}},
+    uiStats:async days=>{const{data,error}=await sb.rpc("ui_stats",{days:days||30});if(error)throw error;return data||{}},
+    legal:async()=>{const{data,error}=await sb.rpc("legal_coach");if(error)throw error;return data||[]},
     view:id=>{if(id)sessionStorage.setItem(ACT,id);else sessionStorage.removeItem(ACT);location.reload()},
     acting:()=>acting
   };
@@ -205,7 +217,10 @@ button{background:#c9a227;color:#00432A;font-weight:700}
       const add=()=>document.body.prepend(b);
       document.body?add():document.addEventListener("DOMContentLoaded",add)}
     // document.open() entfernt Listener am document: Abgleich beim Zurückkehren neu anmelden
-    document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull().catch(()=>{})})}
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull().catch(()=>{})});
+    // Klick-Statistik in der App (anonym; Coaches und Coach-Ansicht werden nicht gezählt)
+    if(acting||isCoachUser)TT.off();
+    else{TT.page("app");TT.rebind({screen:()=>{const b=document.querySelector("#nav button.on");return b&&b.dataset.v||"start"}})}}
   const timeout=(ms,p)=>Promise.race([p,new Promise(r=>setTimeout(r,ms))]);
 
   /* Gerät gehört immer nur einem Konto: wechselt das Konto, wird der lokale Stand des vorigen gelöscht
@@ -218,6 +233,35 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     localStorage.setItem(OK,id);
   }
   let acting=null; // Coach sieht gerade einen Kunden an: {id,name}
+  let isCoachUser=false;
+  /* AGB-/Datenschutz-Abfrage vor dem App-Start. Ist Supabase nicht erreichbar oder die Funktion (noch) nicht da,
+     startet die App trotzdem; gefragt wird dann beim nächsten Start. */
+  async function legalGate(){
+    if(acting)return true;
+    let st=null;try{const r=await timeout(4000,sb.rpc("legal_status"));if(r&&!r.error)st=r.data}catch(e){}
+    if(!st)return true;
+    if(st.coach){isCoachUser=true;return true}
+    const docs=["agb","datenschutz","gesundheit"],has=d=>st.docs&&st.docs[d]&&st.docs[d].version>=LEGAL_VER;
+    let pend=null;try{pend=JSON.parse(sessionStorage.getItem("trisys:accept")||"null")}catch(e){}
+    if(pend&&pend.ver===LEGAL_VER&&Array.isArray(pend.docs)){
+      try{await window.triLegal.accept(pend.docs,pend.via);pend.docs.forEach(d=>{st.docs=st.docs||{};st.docs[d]={version:LEGAL_VER}})}catch(e){}
+      sessionStorage.removeItem("trisys:accept")}
+    if(docs.every(has))return true;
+    const upd=!!(st.docs&&st.docs.agb);
+    return new Promise(res=>{
+      TT.page("app");TT.start("app",{screen:()=>"zustimmung"});TT.step("zustimmung angezeigt");
+      const m=box('<form id="fl"><p style="text-align:left;font-size:15px">'+(upd?'Die AGB und die Datenschutzerklärung wurden aktualisiert. Bitte einmal bestätigen.':'Bevor es losgeht, bitte einmal bestätigen:')+'</p>'+
+        '<label class="chk"><input type="checkbox" id="la" required><span>Ich akzeptiere die <a href="agb.html" target="_blank">AGB</a> und habe die <a href="datenschutz.html" target="_blank">Datenschutzerklärung</a> gelesen.</span></label>'+
+        '<label class="chk"><input type="checkbox" id="lg" required><span>Ich willige ein, dass meine Gesundheits- und Trainingsdaten (z. B. Herzfrequenz, HRV, Schlaf, Gewicht, Beschwerden) für Trainingsplanung und Coaching verarbeitet werden. Widerruf jederzeit möglich, Details in der Datenschutzerklärung.</span></label>'+
+        '<button>Weiter zur App</button></form><p class="hint"><a href="#" id="lout">Abmelden</a></p>');
+      document.getElementById("lout").onclick=async e=>{e.preventDefault();await sb.auth.signOut();wipeLocal();location.reload()};
+      document.getElementById("fl").onsubmit=async e=>{e.preventDefault();
+        if(!la.checked||!lg.checked){m("Bitte beide Punkte bestätigen.");return}
+        m("speichere …");
+        try{await window.triLegal.accept(docs,upd?"update":"app");TT.step("zustimmung bestätigt");m("lade …");res(true)}
+        catch(err){m(navigator.onLine?"Speichern ging nicht, bitte nochmal.":"Keine Internetverbindung.")}};
+    });
+  }
   async function start(){
     uid=session.user.id;
     claimDevice(uid);
@@ -229,6 +273,7 @@ button{background:#c9a227;color:#00432A;font-weight:700}
       catch(e){sessionStorage.removeItem(ACT)} // offline: eigene Ansicht
     }
     await timeout(4000,pull().catch(()=>{}));     // offline: mit lokalem Stand weiter
+    if(!(await legalGate()))return;
     live();
     let app=cachedApp();
     try{const fresh=await timeout(app?2500:15000,latestApp());if(fresh)app=fresh}catch(e){}
@@ -240,11 +285,12 @@ button{background:#c9a227;color:#00432A;font-weight:700}
   let session=null;
   const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
   const box=inner=>{document.body.innerHTML='<div class="box"><h2>ML Tri Training</h2>'+inner+'<div class="msg" id="msg"></div>'+
-      (standalone?'':'<p class="hint"><a href="install.html">Als App auf dem Startbildschirm installieren</a></p>')+'</div>';
+      (standalone?'':'<p class="hint"><a href="install.html">Als App auf dem Startbildschirm installieren</a></p>')+
+      '<p class="legal"><a href="agb.html">AGB</a> · <a href="datenschutz.html">Datenschutz</a></p></div>';
     return t=>document.getElementById("msg").textContent=t||""};
   async function login(email,password,m){
     const{data,error}=await sb.auth.signInWithPassword({email,password});
-    if(error){m(navigator.onLine?"E-Mail oder Passwort falsch.":"Keine Internetverbindung.");return}
+    if(error){TT.click("fehler:login");m(navigator.onLine?"E-Mail oder Passwort falsch.":"Keine Internetverbindung.");return}
     session=data.session;m("lade …");start()}
   function showLogin(msg){
     const m=box('<form id="f1"><input id="em" type="email" placeholder="E-Mail" autocomplete="username" required>'+
@@ -253,24 +299,32 @@ button{background:#c9a227;color:#00432A;font-weight:700}
       '<a class="coach" href="coaching.html"><b>Coaching bei Maximilian buchen →</b><br>Trainingsplan, Feedback zu jeder Einheit, Renntag-Plan</a>');
     m(msg);
     document.getElementById("toReg").onclick=e=>{e.preventDefault();showRegister()};
-    document.getElementById("f1").onsubmit=e=>{e.preventDefault();m("prüfe …");login(em.value.trim(),pw.value,m)};
+    document.getElementById("f1").onsubmit=e=>{e.preventDefault();TT.step("02 Anmelden abgeschickt");m("prüfe …");login(em.value.trim(),pw.value,m)};
   }
   function showRegister(){
     const code=new URLSearchParams(location.search).get("code")||"";
     const m=box('<form id="f2"><input id="rn" placeholder="Vorname Nachname" autocomplete="name" required>'+
       '<input id="re" type="email" placeholder="E-Mail" autocomplete="username" required>'+
       '<input id="rp" type="password" placeholder="Passwort (mind. 8 Zeichen)" autocomplete="new-password" minlength="8" required>'+
-      '<input id="rc" placeholder="Einladungscode" autocapitalize="characters" autocomplete="off" required><button>Konto anlegen</button></form>'+
+      '<input id="rc" placeholder="Einladungscode" autocapitalize="characters" autocomplete="off" required>'+
+      '<label class="chk"><input type="checkbox" id="ra"><span>Ich akzeptiere die <a href="agb.html" target="_blank">AGB</a> und habe die <a href="datenschutz.html" target="_blank">Datenschutzerklärung</a> gelesen.</span></label>'+
+      '<label class="chk"><input type="checkbox" id="rg"><span>Ich willige ein, dass meine Gesundheits- und Trainingsdaten für Trainingsplanung und Coaching verarbeitet werden (jederzeit widerrufbar).</span></label>'+
+      '<button>Konto anlegen</button></form>'+
       '<p class="hint"><a href="#" id="toLogin">Ich habe schon ein Konto</a></p>');
     document.getElementById("rc").value=code;
     document.getElementById("toLogin").onclick=e=>{e.preventDefault();showLogin()};
-    document.getElementById("f2").onsubmit=async e=>{e.preventDefault();m("lege Konto an …");
+    TT.step("02 Registrieren geöffnet");
+    document.getElementById("f2").onsubmit=async e=>{e.preventDefault();
+      if(!ra.checked||!rg.checked){TT.click("fehler:zustimmung");m("Bitte AGB und Datenschutz bestätigen.");return}
+      TT.step("03 Registrierung abgeschickt");m("lege Konto an …");
       const email=re.value.trim(),password=rp.value;
       try{
         const r=await fetch(SB_URL+"/functions/v1/register",{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY},
           body:JSON.stringify({name:rn.value.trim(),email,password,code:rc.value})});
         const j=await r.json().catch(()=>({}));
-        if(!j.ok){m(j.error||"Konto konnte nicht angelegt werden.");return}
+        if(!j.ok){TT.click("fehler:registrierung");m(j.error||"Konto konnte nicht angelegt werden.");return}
+        TT.step("04 Konto angelegt");
+        try{sessionStorage.setItem("trisys:accept",JSON.stringify({docs:["agb","datenschutz","gesundheit"],ver:LEGAL_VER,via:"registrierung"}))}catch(e){}
       }catch(err){m("Keine Internetverbindung.");return}
       history.replaceState(null,"",location.pathname);m("Konto angelegt, melde an …");login(email,password,m)};
   }
@@ -289,6 +343,7 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     if(standalone&&!instDone()&&!loggedIn())track("install","app");
     else if(!standalone&&!loggedIn())track("view","login");
     const{data}=await sb.auth.getSession();session=data.session;
+    if(!session){TT.start("login");TT.step("01 Login-Seite")}
     if(session)start();else if(new URLSearchParams(location.search).has("code"))showRegister();else showLogin();
   });
 })();
