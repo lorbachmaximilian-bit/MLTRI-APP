@@ -250,6 +250,12 @@ table.ex td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:t
 .cfb .wait{font-size:.8rem;color:var(--ink-soft);font-style:italic}
 .fbin{display:flex;gap:8px;align-items:flex-end;margin-top:10px}.fbin textarea{min-height:44px;flex:1}
 .fbdot{display:inline-block;font-size:.68rem;font-weight:700;border-radius:20px;padding:2px 8px;margin-left:6px;background:var(--gold-soft,#f4e7c3);color:var(--ink);vertical-align:middle}
+.mcard{margin-bottom:14px}.mcard .mh{display:flex;align-items:center;gap:10px}
+.mamp{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;flex:none;font-size:.95rem}
+.mamp.gruen{background:var(--green)}.mamp.gelb{background:var(--gold);color:#1d1600}.mamp.rot{background:var(--danger,#d0533c)}.mamp.grau{background:var(--line);color:var(--ink-soft)}
+.mcard .mtxt{font-size:.86rem;line-height:1.45;margin-top:8px;white-space:pre-line}
+.msig{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.msig span{font-size:.72rem;background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:2px 8px}
+.msug{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;font-size:.84rem}.msug b{display:block;margin-bottom:2px}.msug .btn{margin-top:6px}
 .fbdot.q{background:var(--green);color:#fff}
 nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:var(--gold,#d4a017)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips span{background:var(--bg);border-radius:20px;padding:4px 10px;font-size:.76rem}
@@ -560,8 +566,68 @@ async function connect(){
     window.triLibrary.load().then(l=>{S.libW=new Map(l.map(w=>[w.id,w]));render()}).catch(()=>{})}
   db.collection("health").onSnapshot(q=>{S.health=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("sessfb").onSnapshot(q=>{S.sfb=new Map(q.docs.map(d=>[d.id,d.data()]));render();fbRefresh()},()=>{});
+  db.collection("morning").onSnapshot(q=>{S.morning=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
+  db.collection("mcheck").onSnapshot(q=>{S.mcheck=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("feedback").onSnapshot(q=>{S.feedback=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.id.localeCompare(a.id));render()},()=>{});
 }
+
+// ---------- Morgen-Update: Tagesform & Trainingsbereitschaft ----------
+// mcheck/<datum>  (schreibt die App): {date,sleep,energy,legs,mood,pain,note,ts,applied:{<i>:{ts,date,sessionId,prev}}}
+// morning/<datum> (schreibt der Coach, geplante Aufgabe morgens): {date,ts,rev,score,ampel:"gruen"|"gelb"|"rot",headline,text,
+//   signals:[{label,val}],suggestions:[{title,text,apply?:{date,sessionId,session|null}}]}
+const MC=[["sleep","Schlaf"],["energy","Energie"],["legs","Muskeln / Beine frisch"],["mood","Stimmung / Motivation"]];
+const AMPL={gruen:"Bereit",gelb:"Mit Bedacht",rot:"Erholung zuerst"};
+function mToday(){return iso(new Date())}
+function morningCard(){
+  const day=mToday(),m=S.morning&&S.morning.get(day),c=S.mcheck&&S.mcheck.get(day);
+  const ckBtn=c?`<button class="btn ghost sm" data-act="mcheck">Morgen-Check ✓ ändern</button>`:`<button class="btn sm" data-act="mcheck">Morgen-Check ausfüllen</button>`;
+  if(!m)return`<div class="card mcard"><div class="mh"><div class="mamp grau">☀</div><div><b style="font-size:.92rem">Morgen-Update</b>
+    <div class="d">${c?"Danke für deinen Check. Dein Coach meldet sich bei der nächsten Morgenrunde (6:47 bis 10:47 Uhr, stündlich) mit Tagesform und Vorschlägen.":"Wie bist du heute drauf? Der Check dauert 20 Sekunden. Zusammen mit Ruhepuls, Schlaf und Belastung kommt dann dein Update mit Vorschlägen für heute."}</div></div></div>
+    <div style="margin-top:10px">${ckBtn}</div></div>`;
+  const amp=AMPL[m.ampel]?m.ampel:"gelb",ap=(c&&c.applied)||{};
+  const stale=c&&c.ts&&m.ts&&c.ts>m.ts;
+  const sig=(m.signals||[]).length?`<div class="msig">${m.signals.map(x=>`<span>${esc(x.label||"")}${x.val!=null&&x.val!==""?": <b>"+esc(String(x.val))+"</b>":""}</span>`).join("")}</div>`:"";
+  const sug=(m.suggestions||[]).map((x,i)=>{const a=x.apply,done=ap[i];
+    let btn="";if(a&&a.date&&(a.date>=day)){btn=done?`<button class="btn ghost sm" data-act="mundo" data-i="${i}">✓ Übernommen · rückgängig</button>`:`<button class="btn sm" data-act="mapply" data-i="${i}">${a.session===null?"Einheit streichen":"Übernehmen"}</button>`}
+    return`<div class="msug"><b>${esc(x.title||"Vorschlag")}</b>${esc(x.text||"")}${btn?`<div>${btn}</div>`:""}</div>`}).join("");
+  const fold=!!S.mFold;
+  return`<div class="card mcard"><div class="mh" data-act="mfold" style="cursor:pointer"><div class="mamp ${amp}">${m.score!=null?Math.round(m.score):"•"}</div>
+    <div style="flex:1"><b style="font-size:.92rem">${esc(m.headline||"Morgen-Update")}</b><div class="d">${AMPL[amp]} · Tagesform heute${m.rev>1?" · aktualisiert":""}</div></div><span class="d">${fold?"▾":"▴"}</span></div>
+    ${fold?"":`<div class="mtxt">${esc(m.text||"")}</div>${sig}${sug}
+    <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ckBtn}${stale?`<span class="d">Dein Check kam nach dem Update. Ich passe es bei der nächsten Runde an.</span>`:""}</div>`}</div>`}
+function morningSheet(){
+  const day=mToday(),c=clone((S.mcheck&&S.mcheck.get(day))||{});
+  const scale=(k,l)=>`<label>${l}</label><div class="seg ci" data-k="${k}">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" class="${+c[k]===n?"on":""}">${n}</button>`).join("")}</div>`;
+  openSheet(`<h2>Morgen-Check</h2><p class="tag">${esc(fmtDate(new Date()))} · 1 = schlecht, 5 = super</p>
+    <form id="mcf">${MC.map(([k,l])=>scale(k,l)).join("")}
+    <label>Schmerzen (0 = keine, 10 = stark), z. B. Schambein</label><div class="seg ci" data-k="pain">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" data-n="${n}" class="${c.pain!=null&&+c.pain===n?"on":""}" style="padding:7px 0">${n}</button>`).join("")}</div>
+    <label>Notiz (optional)</label><textarea name="note" rows="2" placeholder="z. B. schlecht geschlafen, Termin um 18 Uhr, Hals kratzt …">${esc(c.note||"")}</textarea>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" type="submit" style="flex:1">Speichern</button><button class="btn ghost" type="button" id="mcx">Abbrechen</button></div></form>`,el=>{
+    el.querySelectorAll(".seg.ci").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));c[g.dataset.k]=+b.dataset.n});
+    el.querySelector("#mcx").onclick=closeSheet;
+    el.querySelector("#mcf").onsubmit=async e=>{e.preventDefault();
+      if(MC.some(([k])=>!c[k])){toast("Bitte alle vier Werte wählen");return}
+      const d={...c,date:day,note:el.querySelector('[name="note"]').value.trim(),ts:new Date().toISOString()};
+      if(!S.mcheck)S.mcheck=new Map();S.mcheck.set(day,d);closeSheet();render();
+      if(S.db)try{await S.db.doc("mcheck/"+day).set(d);toast("Gespeichert")}catch(_){toast("Speichern fehlgeschlagen")}}})}
+async function morningSaveCheck(day,c){if(!S.mcheck)S.mcheck=new Map();S.mcheck.set(day,c);render();
+  if(S.db)try{await S.db.doc("mcheck/"+day).set(c)}catch(_){toast("Speichern fehlgeschlagen")}}
+async function morningApply(i){
+  const day=mToday(),m=S.morning&&S.morning.get(day);const x=m&&(m.suggestions||[])[i];const a=x&&x.apply;if(!a||!a.date)return;
+  const doc=clone(dayDoc(a.date));doc.sessions=doc.sessions||[];const k=doc.sessions.findIndex(s=>s.id===a.sessionId);
+  const prev=k>=0?doc.sessions[k]:null;
+  if(prev&&prev.done){toast("Die Einheit ist schon erledigt");return}
+  if(a.session){const ns={...clone(a.session),id:a.sessionId||(prev&&prev.id)||uid(),done:false};if(k>=0)doc.sessions[k]=ns;else doc.sessions.push(ns)}
+  else if(k>=0)doc.sessions.splice(k,1);else{toast("Einheit nicht mehr im Plan");return}
+  const c=clone((S.mcheck&&S.mcheck.get(day))||{date:day});c.applied=c.applied||{};
+  c.applied[i]={ts:new Date().toISOString(),date:a.date,sessionId:a.sessionId||(a.session&&doc.sessions[doc.sessions.length-1].id),prev};
+  await saveDay(a.date,doc);await morningSaveCheck(day,c);toast("Plan angepasst")}
+async function morningUndo(i){
+  const day=mToday(),c=clone((S.mcheck&&S.mcheck.get(day))||{});const r=c.applied&&c.applied[i];if(!r)return;
+  const doc=clone(dayDoc(r.date));doc.sessions=doc.sessions||[];const k=doc.sessions.findIndex(s=>s.id===r.sessionId);
+  if(k>=0&&doc.sessions[k].done){toast("Die Einheit ist schon erledigt");return}
+  if(r.prev){if(k>=0)doc.sessions[k]=r.prev;else doc.sessions.push(r.prev)}else if(k>=0)doc.sessions.splice(k,1);
+  delete c.applied[i];await saveDay(r.date,doc);await morningSaveCheck(day,c);toast("Rückgängig gemacht")}
 
 // ---------- Render ----------
 function render(){
@@ -587,7 +653,8 @@ function renderPlan(){
     const lm=S.log.filter(e=>e.date===key).reduce((a,e)=>a+(+e.dur||0),0);
     days.push({dt,key,ss,dk,dm,lm})}
   const doneM=days.reduce((a,x)=>a+x.lm,0);
-  let h=`<div class="weeknav"><button class="iconbtn" data-act="wprev" aria-label="Vorwoche">‹</button>
+  let h=iso(mondayOf(new Date()))===iso(ws)?morningCard():"";
+  h+=`<div class="weeknav"><button class="iconbtn" data-act="wprev" aria-label="Vorwoche">‹</button>
     <h2>${fmtDate(ws)} – ${fmtDate(we)}${we.getFullYear()}</h2>
     <button class="iconbtn" data-act="wnext" aria-label="Nächste Woche">›</button></div>
     <div class="stats"><div class="stat"><b class="num">${fmtDur(doneM)}</b><span>absolviert</span></div><div class="stat"><b class="num">${fmtDur(totM)}</b><span>geplant</span></div>
@@ -1562,6 +1629,10 @@ document.getElementById("main").addEventListener("click",e=>{
   if(a==="wprev"){S.weekStart=addDays(S.weekStart,-7);render()}
   else if(a==="wnext"){S.weekStart=addDays(S.weekStart,7);render()}
   else if(a==="wtoday"){S.weekStart=mondayOf(new Date());render()}
+  else if(a==="mcheck")morningSheet();
+  else if(a==="mapply")morningApply(+t.dataset.i);
+  else if(a==="mundo")morningUndo(+t.dataset.i);
+  else if(a==="mfold"){S.mFold=!S.mFold;render()}
   else if(a==="toggle")toggleDone(t.dataset.date,t.dataset.id);
   else if(a==="sess")sessionSheet(t.dataset.date,t.dataset.id);
   else if(a==="addsess")editSessionSheet(t.dataset.date,null);
