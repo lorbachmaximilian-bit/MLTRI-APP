@@ -5,6 +5,7 @@ Datenbank: Supabase-Projekt `ugfeawsptsrtthjevkha` (Supabase-Connector, Werkzeug
 ## Dokumente
 - `mcheck/<datum>` (schreibt der Athlet in der App): `{date, sleep, energy, legs, mood` (je 1–5, 5 = super)`, pain` (0–10, Schmerzen z. B. Schambein, kann fehlen)`, note, ts, applied}`. `applied` = übernommene Vorschläge `{"<index>": {...}}`.
 - `morning/<datum>` (schreibst du): siehe Abschnitt 4.
+- `wadj/main` (schreibt die App, Plan-Assistent): `{skips:{"<datum>|<sessionId>":{reason: zeit|krank|schmerz|muede, ts}}, dismissed, applied}`. Als ausfallend markierte Einheiten nicht mehr als „wie geplant“ empfehlen; Grund krank/schmerz bei der Bewertung berücksichtigen. Die App macht bei schwacher Tagesform eigene Tauschvorschläge nur, solange dein Update keine `apply`-Vorschläge hat.
 - `health/<datum>`: Garmin-Werte über intervals.icu (restingHR, hrv, sleepSecs, sleepScore, avgSleepingHR, readiness, stress, steps, weight, atl/ctl …; oft nur einige Felder).
 
 ## 1. Arbeit finden (eine Abfrage)
@@ -36,7 +37,7 @@ select path,data from docs where user_id='<uid>' and not deleted and (
   path in ('settings/profile') or
   (collection in ('health','log','mcheck','morning','sessfb') and data->>'date' >= '<heute-14>') or
   (collection='plan' and path between 'plan/<heute>' and 'plan/<heute+2>') or
-  (collection in ('feedback','checkin') and path >= '<collection>/<montag-7>'))
+  (collection in ('feedback','checkin') and path >= '<collection>/<montag-7>') or path='wadj/main')
 order by path;
 ```
 
