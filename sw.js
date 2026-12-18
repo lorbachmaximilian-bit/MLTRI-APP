@@ -1,5 +1,5 @@
 // ENTWURF für die Supabase-Version: Lader + Supabase-Bibliothek offline verfügbar, Supabase-Anfragen nie cachen.
-const C="tri-v12";
+const C="tri-v13";
 const F=["./","index.html","app.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-180.png","install.html","coaching.html",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"];
 self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.all(F.map(u=>c.add(u).catch(()=>{})))))});

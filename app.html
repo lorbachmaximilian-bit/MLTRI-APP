@@ -421,8 +421,8 @@ async function btTrainer(){
   BT.dev=dev;await btSleep(400);
   dev.addEventListener("gattserverdisconnected",()=>{BT.mode=null;BT.cp=null;BT.fec=null;BT.status="Trainer getrennt – nochmal verbinden";drawRide()});
   let fErr=null;
-  try{await btFEC(g)}catch(e){fErr=e;console.warn(e)}
-  if(!BT.mode){try{await btFTMS(g)}catch(e){try{dev.gatt.disconnect()}catch(_){}throw new Error(btErr(fErr)+" | "+btErr(e))}}
+  try{await btFTMS(g)}catch(e){fErr=e;console.warn(e);BT.cp=null;BT.mode=null}
+  if(!BT.mode){try{await btFEC(g)}catch(e){try{dev.gatt.disconnect()}catch(_){}throw new Error(btErr(fErr)+" | "+btErr(e))}}
   BT.status=(dev.name||"Trainer")+" verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";if(R)btSetPower(rideTarget());drawRide()}
 async function btHR(){
   if(!navigator.bluetooth)throw new Error("nobt");
@@ -432,9 +432,13 @@ async function btHR(){
   const ch=await btStep("Puls-Wert",()=>sv.getCharacteristic(HR_MEAS));await btStep("Puls starten",()=>ch.startNotifications());
   ch.addEventListener("characteristicvaluechanged",e=>{const v=e.target.value;BT.h=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1)});BT.hrDev=dev;
   dev.addEventListener("gattserverdisconnected",()=>{BT.hrDev=null;BT.h=0;drawRide()});drawRide()}
-function btSetPower(w){w=Math.max(0,Math.round(w));if(BT.mode==="ftms"&&BT.cp){const b=new DataView(new ArrayBuffer(3));b.setUint8(0,0x05);b.setInt16(1,w,true);return btQ(()=>btW(BT.cp,b.buffer))}
+function btAck(w,p){BT.ack={w,s:"…"};const done=s=>{if(BT.ack&&BT.ack.w===w){BT.ack.s=s;if(R)drawRide()}};
+  const to=setTimeout(()=>done("?"),1500);return Promise.resolve(p).then(()=>{clearTimeout(to);done("✓")},e=>{clearTimeout(to);done("✗ "+btErr(e))})}
+async function btFecWrite(ch,d){try{return await btW(ch,d)}catch(e){if(ch.writeValueWithoutResponse)return ch.writeValueWithoutResponse(d);throw e}}
+function btSetPower(w){w=Math.max(0,Math.round(w));
+  if(BT.mode==="ftms"&&BT.cp){const b=new DataView(new ArrayBuffer(3));b.setUint8(0,0x05);b.setInt16(1,w,true);const cp=BT.cp;return btQ(()=>btAck(w,btW(cp,b.buffer)))}
   if(BT.mode==="fec"&&BT.fec){const q=w*4;const m=[0xA4,0x09,0x4F,0x05,0x31,0xFF,0xFF,0xFF,0xFF,0xFF,q&0xFF,(q>>8)&0xFF];let c=0;m.forEach(x=>c^=x);m.push(c);
-    const ch=BT.fec;return btQ(()=>ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(new Uint8Array(m)):ch.writeValue(new Uint8Array(m)))}}
+    const ch=BT.fec;return btQ(()=>btAck(w,btFecWrite(ch,new Uint8Array(m))))}}
 let R=null,RT=null,AC=null,WL=null;
 function beep(n,f){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f||880;o.connect(g);g.connect(AC.destination);
   const t=AC.currentTime+i*.22;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.16);o.start(t);o.stop(t+.18)}}catch(e){}
@@ -460,7 +464,7 @@ function drawRide(finished){
     <div class="rtop"><h2>${esc(R.w.name)}</h2><button class="iconbtn" data-r="close" aria-label="Schließen">✕</button></div>
     ${nobt?`<div class="banner">${btWhy()}</div>`:
     `<div class="rconn"><button class="btn sm ${BT.mode?"ghost":""}" data-r="trainer">${BT.mode?"✓ Trainer":"Trainer verbinden"}</button><button class="btn sm ${BT.hrDev?"ghost":"ghost"}" data-r="hr">${BT.hrDev?"✓ Puls":"Pulsgurt (optional)"}</button></div>
-    <div class="rstat">${esc(BT.status||"Trainer einschalten, dann verbinden. Garmin kann parallel über ANT+ aufzeichnen.")}</div>`}
+    <div class="rstat">${esc(BT.status||"Trainer einschalten, dann verbinden. Garmin kann parallel über ANT+ aufzeichnen.")}${BT.mode&&BT.ack?esc(" · ERG "+BT.ack.w+" W "+BT.ack.s):""}</div>`}
     ${done?`<div class="card" style="text-align:center"><h3>Workout fertig 💪</h3><p style="margin:6px 0 12px;color:var(--ink-soft)">${mmss(R.el)} gefahren</p><button class="btn" data-r="save">Speichern + Tagebuch</button></div>`:`
     <div class="rbig"><div class="rbox main"><span>Ziel</span><b>${tg}</b><span>Watt${R.off?` · ${R.off>0?"+":""}${R.off} %`:""}</span></div>
       <div class="rbox main ${cl}"><span>Ist (3 s)</span><b>${p3||"–"}</b><span>Watt</span></div>
