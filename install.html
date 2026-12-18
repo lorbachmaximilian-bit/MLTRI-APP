@@ -96,6 +96,14 @@ ol{margin:0 0 14px;padding-left:22px}li{margin:6px 0}
   const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
   const ios=/iPad|iPhone|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1); // iPad meldet sich als Mac
   const android=/Android/.test(ua);
+  const SB_URL="https://ugfeawsptsrtthjevkha.supabase.co",SB_KEY="sb_publishable_VLHosoZ6CBAq7hq_WnjLTg_8CDWBrqk";
+  /* ---------- anonymer Zähler: keine Cookies, keine ID, kein Name; nur Ereignis, Seite, Quelle ---------- */
+  const loggedIn=()=>Object.keys(localStorage).some(k=>/^sb-.*auth-token/.test(k));
+  const trSrc=()=>{const q=new URLSearchParams(location.search);let s=q.get("src")||q.get("utm_source")||(q.get("ref")?"empfehlung":"");
+    if(!s&&document.referrer){try{const h=new URL(document.referrer).hostname;s=h===location.hostname?"intern":h.replace(/^www\./,"")}catch(e){}}return s};
+  const track=(ev,pg)=>{try{fetch(SB_URL+"/rest/v1/rpc/track",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",apikey:SB_KEY},
+    body:JSON.stringify({ev,pg,sr:trSrc()})}).catch(()=>{})}catch(e){}};
+  if(!standalone&&!loggedIn())track("view","install");
   if(standalone){document.getElementById("done").hidden=false;document.getElementById("steps").hidden=true;return}
   const open=ios?"ios":android?"android":"desktop";
   document.getElementById(open).open=true;
@@ -109,7 +117,8 @@ ol{margin:0 0 14px;padding-left:22px}li{margin:6px 0}
     if(!android){document.getElementById("desktop").querySelector("ol").before(b)}});
   b.onclick=async()=>{if(!ev)return;ev.prompt();const r=await ev.userChoice;ev=null;b.hidden=true;
     if(r.outcome==="accepted")b.insertAdjacentHTML("afterend","<p><b>Installiert!</b> Du findest die App jetzt auf deinem Startbildschirm.</p>")};
-  addEventListener("appinstalled",()=>{b.hidden=true});
+  addEventListener("appinstalled",()=>{b.hidden=true;
+    if(!localStorage.getItem("trisys:inst")){localStorage.setItem("trisys:inst","1");if(!loggedIn())track("install","app")}});
 })();
 </script>
 </body>

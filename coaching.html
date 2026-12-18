@@ -216,6 +216,14 @@ textarea{min-height:84px;resize:vertical}
   const PRICE={3:99,6:89,12:79};
   const f=document.getElementById("f"),$=id=>document.getElementById(id);
   let promo=null;
+  /* ---------- anonymer Zähler: keine Cookies, keine ID, kein Name; nur Ereignis, Seite, Quelle ---------- */
+  const loggedIn=()=>Object.keys(localStorage).some(k=>/^sb-.*auth-token/.test(k));
+  const trSrc=()=>{const q=new URLSearchParams(location.search);let s=q.get("src")||q.get("utm_source")||(q.get("ref")?"empfehlung":"");
+    if(!s&&document.referrer){try{const h=new URL(document.referrer).hostname;s=h===location.hostname?"intern":h.replace(/^www\./,"")}catch(e){}}return s};
+  const track=(ev,pg)=>{try{fetch(SB_URL+"/rest/v1/rpc/track",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",apikey:SB_KEY},
+    body:JSON.stringify({ev,pg,sr:trSrc()})}).catch(()=>{})}catch(e){}};
+  const anon=!loggedIn();
+  if(anon){track("view","coaching");let fs=false;f.addEventListener("focusin",()=>{if(!fs){fs=true;track("form","coaching")}})}
 
   document.querySelectorAll("[data-m]").forEach(s=>s.textContent=PRICE[s.dataset.m]+" €/Mon.");
   document.querySelectorAll("form [data-open]").forEach(a=>a.onclick=e=>{e.preventDefault();const d=$(a.dataset.open);d.open=true;d.scrollIntoView({behavior:"smooth",block:"start"})});
@@ -272,6 +280,7 @@ textarea{min-height:84px;resize:vertical}
     $("go").disabled=false;$("go").textContent="Anmeldung abschicken";
     if(!j.ok)return m(j.error||"Das hat nicht geklappt. Bitte später nochmal.");
     // Erfolg
+    if(anon)track("signup","coaching");
     $("dName").textContent=body.name.split(" ")[0];
     if(j.promo){$("dPromo").textContent="🎁 Du hast dir einen Platz in der Aktion gesichert: 1 Monat gratis.";$("dPromo").hidden=false}
     else if(j.founding){$("dPromo").textContent=`🎁 Du bist Founding Athlete: ${j.percent||15} % Rabatt auf die ersten ${j.months||3} Monate.`;$("dPromo").hidden=false}

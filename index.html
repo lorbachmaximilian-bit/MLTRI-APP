@@ -135,6 +135,7 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     invoices:async yr=>{const{data,error}=await sb.rpc("invoices_coach",{yr:yr||null});if(error)throw error;return data||[]},
     slotAdd:async(starts,mins,kind,place)=>{const{data,error}=await sb.rpc("slot_add",{starts,mins,kind,place:place||null});if(error)throw error;return data},
     slotSet:async(slot,status)=>{const{data,error}=await sb.rpc("slot_set",{slot,new_status:status});if(error)throw error;return data},
+    stats:async()=>{const{data,error}=await sb.rpc("page_stats");if(error)throw error;return data||{}},
     view:id=>{if(id)sessionStorage.setItem(ACT,id);else sessionStorage.removeItem(ACT);location.reload()},
     acting:()=>acting
   };
@@ -274,7 +275,19 @@ button{background:#c9a227;color:#00432A;font-weight:700}
       history.replaceState(null,"",location.pathname);m("Konto angelegt, melde an …");login(email,password,m)};
   }
   if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+  /* ---------- anonymer Zähler: keine Cookies, keine ID, kein Name; nur Ereignis, Seite, Quelle ---------- */
+  const loggedIn=()=>Object.keys(localStorage).some(k=>/^sb-.*auth-token/.test(k));
+  const trSrc=()=>{const q=new URLSearchParams(location.search);let s=q.get("src")||q.get("utm_source")||(q.get("ref")?"empfehlung":"");
+    if(!s&&document.referrer){try{const h=new URL(document.referrer).hostname;s=h===location.hostname?"intern":h.replace(/^www\./,"")}catch(e){}}return s};
+  const track=(ev,pg)=>{try{fetch(SB_URL+"/rest/v1/rpc/track",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",apikey:SB_KEY},
+    body:JSON.stringify({ev,pg,sr:trSrc()})}).catch(()=>{})}catch(e){}};
+  // Installation: einmal pro Gerät beim ersten Start vom Startbildschirm (iPhone/iPad) bzw. beim Installieren (Android).
+  // Wer schon angemeldet ist (bestehende Nutzer), wird nicht gezählt.
+  const instDone=()=>{const d=!!localStorage.getItem("trisys:inst");localStorage.setItem("trisys:inst","1");return d};
+  addEventListener("appinstalled",()=>{if(!instDone()&&!loggedIn())track("install","app")});
   document.addEventListener("DOMContentLoaded",async()=>{
+    if(standalone&&!instDone()&&!loggedIn())track("install","app");
+    else if(!standalone&&!loggedIn())track("view","login");
     const{data}=await sb.auth.getSession();session=data.session;
     if(session)start();else if(new URLSearchParams(location.search).has("code"))showRegister();else showLogin();
   });
