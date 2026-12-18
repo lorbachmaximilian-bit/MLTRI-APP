@@ -76,8 +76,10 @@
 })();
 </script>
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap">
+<style>/* Schriften liegen im eigenen Repo (kein Abruf bei Google, Datenschutz) */
+@font-face{font-family:Inter;font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/inter-latin.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/poppins-600-latin.woff2) format("woff2")}
+@font-face{font-family:Poppins;font-style:normal;font-weight:700;font-display:swap;src:url(fonts/poppins-700-latin.woff2) format("woff2")}</style>
 <style>
 :root{
   --green:#00432A;--green-2:#0b5c3c;--green-soft:#e7efe9;
@@ -1469,7 +1471,8 @@ function renderAccount(){
   h+=renderPush();
   if(isCoach())h+=`<h3 class="sectiontitle">Coaching</h3><div class="card"><div class="row between"><span>Athleten, Anmeldungen, Termine, Verträge und Rechnungen</span><button class="btn gold" type="button" data-cx="gocoach">Coach-Bereich</button></div></div>`;
   if(window.triLogout)h+=`<h3 class="sectiontitle">Konto</h3><div class="card"><button class="btn ghost" type="button" id="logout">Abmelden</button>
-    <p class="tag" style="margin:10px 0 0">Beim Abmelden wird der Speicher auf diesem Gerät geleert. Deine Daten bleiben online.</p></div>`;
+    <p class="tag" style="margin:10px 0 0">Beim Abmelden wird der Speicher auf diesem Gerät geleert. Deine Daten bleiben online.</p>
+    <p class="tag" style="margin:10px 0 0"><a href="agb.html" target="_blank">AGB</a> · <a href="datenschutz.html" target="_blank">Datenschutz und Nutzungsstatistik</a></p></div>`;
   return h}
 async function loadCoach(){try{const i=await window.triCoach.info();S.coach=i.coach?{...i,clients:await window.triCoach.clients()}:i;
   if(i.coach&&window.triCoach.signups){try{S.coach.signups=await(window.triCoach.signups2||window.triCoach.signups)();S.coach.promo=await window.triCoach.promo()}catch(e){try{S.coach.signups=await window.triCoach.signups()}catch(_){}}}}
@@ -1794,13 +1797,14 @@ function contractClientSheet(id,view){
     <label>Vor- und Nachname</label><input name="name" required autocomplete="name">
     <label>Rechnungsanschrift</label><textarea name="addr" required placeholder="Straße Nr.\nPLZ Ort" autocomplete="street-address"></textarea>
     <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:12px"><input type="checkbox" name="early" style="width:auto;margin-top:3px"> Das Coaching soll schon vor Ende der 14-tägigen Widerrufsfrist beginnen. Mir ist klar, dass ich bei einem Widerruf die bis dahin erbrachte Leistung anteilig zahle.</label>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" name="ok" required style="width:auto;margin-top:3px"> Ich habe den Vertrag und die <a href="coaching.html#widerruf" target="_blank">Widerrufsbelehrung</a> gelesen.</label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" name="ok" required style="width:auto;margin-top:3px"> Ich habe den Vertrag, die <a href="agb.html" target="_blank">AGB</a> und die <a href="coaching.html#widerruf" target="_blank">Widerrufsbelehrung</a> gelesen und akzeptiere sie.</label>
     <div class="btns"><button class="btn gold" type="submit">Zahlungspflichtig bestätigen</button></div>
     <p class="tag">Mit dem Klick kommt der Vertrag verbindlich zustande. Du bekommst ihn hier jederzeit wieder angezeigt.</p></form>`}`,el=>{
     const f=el.querySelector("#ctf");if(!f)return;
     f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f);
       try{const ok=await window.triClient.confirm(c.id,String(fd.get("name")).trim(),!!fd.get("early"),String(fd.get("addr")).trim());
         if(!ok){toast("Vertrag ist nicht mehr offen");return}
+        if(window.triLegal)window.triLegal.accept(["agb"],"vertrag").catch(()=>{}); // Nachweis: AGB mit dem Vertrag akzeptiert
         toast("Bestätigt. Danke!");closeSheet();S.cxLoaded=false;S.cxLoading=false;render()}
       catch(err){toast(/Anschrift/.test(err.message||"")?"Bitte vollständige Anschrift eintragen":/Name/.test(err.message||"")?"Bitte vollständigen Namen eintragen":"Ging nicht, bitte nochmal")}}})}
 
@@ -1833,21 +1837,65 @@ function renderCoach(){
   const X=cx(),co=S.coach;
   const nNew=(co.signups||[]).filter(x=>x.status==="neu").length,nReq=(co.slots||[]).filter(x=>x.status==="anfrage").length;
   if(co.slots===undefined)renderCoachSlots(); // lädt Termine für den Zähler
-  const tabs=[["athleten","Athleten"],["anmeldungen","Anmeldungen",nNew],["termine","Termine",nReq],["vertraege","Verträge"],["rechnungen","Rechnungen"],["besucher","Besucher"]];
+  const tabs=[["athleten","Athleten"],["anmeldungen","Anmeldungen",nNew],["termine","Termine",nReq],["vertraege","Verträge"],["rechnungen","Rechnungen"],["besucher","Besucher"],["nutzung","Klicks"]];
   let h=`<h2 style="font-size:1.05rem;margin-bottom:10px">Coach-Bereich</h2><div class="seg ctabs">${tabs.map(([k,l,n])=>`<button type="button" data-cx="tab" data-t="${k}" class="${X.tab===k?"on":""}">${l}${cbadge(n)}</button>`).join("")}</div>`;
   if(X.tab==="athleten")h+=renderCoachAthletes();
   else if(X.tab==="anmeldungen")h+=renderSignups();
   else if(X.tab==="termine")h+=renderCoachSlots();
   else if(X.tab==="vertraege")h+=renderContracts();
   else if(X.tab==="besucher")h+=renderVisitors();
+  else if(X.tab==="nutzung")h+=renderUsage();
   else h+=renderInvoices();
   return h}
 async function loadCx(k){const X=cx(),t=window.triCoach;
   try{if(k==="ov")X.ov=await t.overview();else if(k==="contracts")X.contracts=await t.contracts();else if(k==="inv")X.inv=await t.invoices(X.yr);
-    else if(k==="seller")X.seller=await t.seller();else if(k==="links")X.links=await t.payLinks();else if(k==="stats")X.stats=await t.stats()}
-  catch(e){X[k==="inv"?"inv":k]=X[k==="inv"?"inv":k]||(k==="seller"||k==="links"||k==="stats"?{}:[]);toast("Laden fehlgeschlagen")}
+    else if(k==="seller")X.seller=await t.seller();else if(k==="links")X.links=await t.payLinks();else if(k==="stats")X.stats=await t.stats()
+    else if(k==="ui")X.ui=await t.uiStats(X.uidays||30);else if(k==="legal")X.legal=await t.legal()}
+  catch(e){X[k==="inv"?"inv":k]=X[k==="inv"?"inv":k]||(k==="seller"||k==="links"||k==="stats"||k==="ui"?{}:[]);toast("Laden fehlgeschlagen")}
   reCoach()}
 function need(k){const X=cx(),key=k==="inv"?"inv":k;if(X[key]===undefined){X[key]=null;loadCx(k);return false}return X[key]!==null}
+// ---- Klick- und Ablauf-Statistik (anonym, track.js / ui_stats) ----
+const UI_PAGES=[["coaching","Coaching-Seite"],["login","Login"],["app","App"]];
+const UI_SCREENS={plan:"Kalender",workouts:"Bibliothek",nutrition:"Ernährung",log:"Tagebuch",profile:"Profil",coach:"Coach",start:"Start",zustimmung:"Zustimmung"};
+const UI_NAMES={"hero:kostenlos-anmelden":"Oben: „Kostenlos anmelden“","formular:absenden":"Formular: „Kostenlos anmelden“ (Absenden)","#toReg":"Mit Einladungscode registrieren","#toLogin":"Ich habe schon ein Konto","#toBook":"Erstgespräch-Termin wählen","#wa":"Lieber per WhatsApp"};
+function uiPretty(el){if(UI_NAMES[el])return UI_NAMES[el];return String(el).replace(/^(plan|workouts|nutrition|log|profile|coach|start|zustimmung)\//,(m,v)=>(UI_SCREENS[v]||v)+" › ")
+  .replace(/^sheet ([^/]*)\//,"Fenster „$1“ › ").replace(/nav:(\w+)/,(m,v)=>"Menü "+(UI_SCREENS[v]||v)).replace(/^(.*?)btn:/,"$1").replace(/link:/,"Link ").replace(/feld:/,"Feld ").replace(/open:/,"öffnet ")}
+function renderUsage(){
+  const X=cx();if(!need("ui"))return`<div class="tag" style="margin-top:12px">Lade Klick-Statistik …</div>`;need("legal");
+  const st=X.ui||{},pg=X.uipage||"coaching",days=X.uidays||30;
+  const pct=(a,b)=>b?Math.round(a*100/b)+" %":"–";
+  const bar=(v,max)=>`<div style="height:6px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:3px"><div style="height:6px;border-radius:3px;background:var(--green,#00432A);width:${max?Math.max(2,Math.round(v*100/max)):0}%"></div></div>`;
+  const visits=(st.visits||{})[pg]||0;
+  let h=`<div class="seg ctabs" style="margin-top:10px">${[[7,"7 Tage"],[30,"30 Tage"],[90,"90 Tage"]].map(([d,l])=>`<button type="button" data-cx="uidays" data-t="${d}" class="${days===d?"on":""}">${l}</button>`).join("")}</div>
+    <div class="seg ctabs" style="margin-top:6px">${UI_PAGES.map(([k,l])=>`<button type="button" data-cx="uipage" data-t="${k}" class="${pg===k?"on":""}">${l}</button>`).join("")}</div>
+    <div class="card" style="margin-top:10px"><div class="row between"><span>Besuche</span><b class="num">${visits}</b></div>
+    <div class="tag">${pg==="app"?"Sitzungen deiner Athleten in der App (anonym, du selbst zählst nicht).":"Seitenaufrufe von Gästen (nicht angemeldet)."}</div></div>`;
+  const steps=(st.steps||[]).filter(x=>x.page===pg&&x.kind==="step").sort((a,b)=>a.el.localeCompare(b.el,"de"));
+  if(steps.length){const top=Math.max(...steps.map(x=>+x.visits||0));
+    h+=`<h3 class="sectiontitle">Ablauf bis zur Anmeldung</h3><div class="card">${steps.map((x,i)=>{const prev=i?+steps[i-1].visits:0,v=+x.visits;
+      return`<div style="padding:5px 0"><div class="row between"><span>${esc(x.el.replace(/^\d+ /,""))}</span><b class="num">${v} <span class="tag">${pct(v,top)}</span></b></div>${bar(v,top)}
+      ${i&&prev>v?`<div class="tag" style="color:#b3261e">−${prev-v} (${pct(prev-v,prev)}) hier abgesprungen oder übersprungen</div>`:""}</div>`}).join("")}</div>`}
+  const ex=(st.exits||[]).filter(x=>x.page===pg);
+  if(ex.length){const tot=ex.reduce((s,x)=>s+(+x.n||0),0);
+    h+=`<h3 class="sectiontitle">Wo Besuche enden (letzter Schritt)</h3><div class="card">${ex.slice(0,8).map(x=>`<div class="row between" style="padding:3px 0"><span>${esc(x.el.replace(/^\d+ /,""))}</span><b class="num">${x.n} <span class="tag">${pct(+x.n,tot)}</span></b></div>`).join("")}</div>`}
+  const scr=(st.steps||[]).filter(x=>x.page===pg&&x.kind==="screen").sort((a,b)=>b.visits-a.visits);
+  if(scr.length&&pg==="app")h+=`<h3 class="sectiontitle">Bereiche der App (Sitzungen)</h3><div class="card">${scr.map(x=>`<div class="row between" style="padding:3px 0"><span>${esc(UI_SCREENS[x.el]||x.el)}</span><b class="num">${x.visits} <span class="tag">${pct(+x.visits,visits)}</span></b></div>`).join("")}</div>`;
+  const els=(st.els||[]).filter(x=>x.page===pg&&!/^fehler:/.test(x.el.split("/").pop()));
+  const used=els.filter(x=>+x.clicks>0).sort((a,b)=>b.clicks-a.clicks),never=els.filter(x=>!+x.clicks&&+x.seen>0).sort((a,b)=>b.seen-a.seen);
+  const errs=(st.els||[]).filter(x=>x.page===pg&&/fehler:/.test(x.el)&&+x.clicks>0);
+  if(errs.length)h+=`<h3 class="sectiontitle">Fehlermeldungen</h3><div class="card">${errs.map(x=>`<div class="row between" style="padding:3px 0"><span>${esc(x.el.split("fehler:").pop())}</span><b class="num">${x.clicks}</b></div>`).join("")}<div class="tag">z. B. „email“ = ungültige E-Mail, „zustimmung“ = Häkchen vergessen, „server“ = Anmeldung abgelehnt.</div></div>`;
+  if(used.length){const lim=X.uiall?used:used.slice(0,20),mx=+used[0].clicks;
+    h+=`<h3 class="sectiontitle">Genutzte Buttons</h3><div class="card"><div class="row between tag"><span>Button</span><span>Klicks · Besuche mit Klick / gesehen</span></div>
+      ${lim.map(x=>`<div style="padding:4px 0"><div class="row between" style="gap:8px"><span style="font-size:.9rem">${esc(uiPretty(x.el))}</span><b class="num" style="white-space:nowrap">${x.clicks} <span class="tag">${x.visits}/${x.seen||"–"}</span></b></div>${bar(+x.clicks,mx)}</div>`).join("")}
+      ${used.length>20?`<div class="btns"><button class="btn ghost" type="button" data-cx="uiall">${X.uiall?"Weniger":"Alle "+used.length+" anzeigen"}</button></div>`:""}</div>`}
+  if(never.length)h+=`<h3 class="sectiontitle">Gesehen, aber nie geklickt</h3><div class="card">${never.slice(0,40).map(x=>`<div class="row between" style="padding:3px 0;gap:8px"><span style="font-size:.9rem">${esc(uiPretty(x.el))}</span><span class="tag" style="white-space:nowrap">${x.seen}× gesehen</span></div>`).join("")}</div>`;
+  if(!steps.length&&!els.length)h+=`<div class="card"><div class="tag">Noch keine Daten für diesen Zeitraum.</div></div>`;
+  const L=X.legal||[];
+  if(L.length){const dn={agb:"AGB",datenschutz:"Datenschutz",gesundheit:"Gesundheitsdaten"},vn={app:"App-Start",update:"Aktualisierung",coaching:"Coaching-Anmeldung",registrierung:"Registrierung",vertrag:"Vertrag"};
+    h+=`<h3 class="sectiontitle">Zustimmungen deiner Athleten</h3><div class="card">${L.slice(0,60).map(x=>`<div class="row between" style="padding:3px 0;gap:8px"><span style="font-size:.9rem">${esc(x.name||"")} · ${dn[x.doc]||esc(x.doc)} <span class="tag">Stand ${esc(x.version)}, ${vn[x.via]||esc(x.via)}</span></span><span class="tag" style="white-space:nowrap">${new Date(x.at).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"})}</span></div>`).join("")}</div>`}
+  h+=`<p class="tag" style="margin:10px 0 0">Anonym: keine Namen, keine Nutzer-ID, keine Cookies, keine Eingaben. Ein Besuch ist ein Seitenaufruf bzw. ein App-Start. „Gesehen“ zählt Besuche, in denen der Button auf dem Bildschirm war. Du selbst und die Coach-Ansicht werden nie gezählt.</p>
+    <div class="btns"><button class="btn ghost" type="button" data-cx="tab" data-t="nutzung">Aktualisieren</button></div>`;
+  return h}
 function renderVisitors(){
   if(!need("stats"))return`<div class="tag" style="margin-top:12px">Lade Besucherzahlen …</div>`;
   const st=cx().stats||{},T=st.totals||[];
@@ -1956,13 +2004,13 @@ Ehrliche Rückmeldung, wöchentlicher Check-in, Zugriff auf Trainingsdaten (z. B
 Der Coach haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei Verletzung von Leben, Körper oder Gesundheit; im Übrigen nur bei Verletzung wesentlicher Vertragspflichten und begrenzt auf den vorhersehbaren Schaden.
 
 6. Datenschutz
-Trainings-, Gesundheits- und Kontaktdaten werden ausschließlich für das Coaching verarbeitet und bei Supabase in Frankfurt (EU) gespeichert. Details: https://mltricoaching.de/#datenschutz
+Trainings-, Gesundheits- und Kontaktdaten werden ausschließlich für das Coaching verarbeitet und bei Supabase in Frankfurt (EU) gespeichert. Details: ${appBase()}datenschutz.html
 
 7. Widerrufsrecht
 Als Verbraucher/in hast du ein 14-tägiges Widerrufsrecht ab Vertragsschluss. Die Widerrufsbelehrung findest du unter ${appBase()}coaching.html#widerruf. Verlangst du, dass das Coaching vor Ende der Widerrufsfrist beginnt, zahlst du im Fall des Widerrufs den Anteil der bis dahin erbrachten Leistungen.
 
 8. Schlussbestimmungen
-Änderungen bedürfen der Textform. Sollte eine Bestimmung unwirksam sein, bleibt der Vertrag im Übrigen wirksam. Es gilt deutsches Recht.
+Ergänzend gelten die AGB (${appBase()}agb.html). Bei Widersprüchen geht dieser Vertrag vor. Änderungen bedürfen der Textform. Sollte eine Bestimmung unwirksam sein, bleibt der Vertrag im Übrigen wirksam. Es gilt deutsches Recht.
 
 Der Vertrag kommt zustande, wenn die Athletin / der Athlet ihn in der App mit „zahlungspflichtig bestätigen“ annimmt.`}
 function contractSheet(clientId,signupId){
@@ -2127,7 +2175,10 @@ function testWorkout(k){const id="w"+uid(),s=S.settings;
 
 // ---- Klicks im Coach-Bereich und auf den Athleten-Karten ----
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]");if(!b)return;const a=b.dataset.cx,X=cx();
-  if(a==="tab"){X.tab=b.dataset.t;if(X.tab==="besucher")X.stats=undefined;render();window.scrollTo(0,0)}
+  if(a==="tab"){X.tab=b.dataset.t;if(X.tab==="besucher")X.stats=undefined;if(X.tab==="nutzung"){X.ui=undefined;X.legal=undefined}render();window.scrollTo(0,0)}
+  else if(a==="uidays"){X.uidays=+b.dataset.t;X.ui=undefined;render()}
+  else if(a==="uipage"){X.uipage=b.dataset.t;X.uiall=false;render()}
+  else if(a==="uiall"){X.uiall=!X.uiall;render()}
   else if(a==="tests")testSheet();
   else if(a==="gocoach"){S.view="coach";render();window.scrollTo(0,0)}
   else if(a==="ci")checkinSheet(b.dataset.w);
