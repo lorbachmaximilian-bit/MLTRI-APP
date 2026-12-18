@@ -275,6 +275,11 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
 .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
 .seg button{flex:1;border:0;background:none;border-radius:8px;padding:7px;font-size:.8rem;font-weight:600;color:var(--ink-soft)}
 .seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.cbadge{background:var(--gold);color:var(--green);border-radius:99px;padding:0 7px;font-size:.72rem;font-weight:700;margin-left:4px}
+.ctabs{overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}.ctabs button{flex:none}
+.seg.ci button{flex:1}
+#printRoot{display:none}
+@media print{body>*:not(#printRoot){display:none!important}#printRoot{display:block!important;color:#000;background:#fff;font:12pt/1.4 Inter,system-ui,sans-serif;padding:0}}
 </style>
 </head>
 <body>
@@ -568,6 +573,7 @@ function render(){
   else if(S.view==="workouts")m.innerHTML=renderWorkouts();
   else if(S.view==="log")m.innerHTML=renderLog();
   else if(S.view==="nutrition")m.innerHTML=renderNutrition();
+  else if(S.view==="coach")m.innerHTML=renderCoach();
   else m.innerHTML=renderProfile();
 }
 function sportColor(sp){return "var(--"+(SPORTS[sp]?sp:"other")+")"}
@@ -872,6 +878,7 @@ function renderProfile(){
     <div class="btns"><button class="btn" type="submit">Speichern</button></div>
     <p class="tag" style="margin:10px 0 0">Wattziele in allen Rad-Workouts hängen an der FTP. Eine neue FTP rechnet alles automatisch um und landet im Verlauf.</p>
   </form>
+  <div class="card" style="margin-top:10px"><div class="row between"><span><b>Leistungstest</b><br><span class="tag">FTP, Lauf-Schwelle oder Schwimm-CSS testen und Zonen aktualisieren</span></span><button class="btn sm" type="button" data-cx="tests">Starten</button></div></div>
   <h3 class="sectiontitle">Radzonen bei ${s.ftp} W · Laufschwelle ${pace(s.runThr)}/km</h3>
   <div class="card"><div class="list">${z.map(([n,a,b],i)=>`<div class="row between"><span class="row"><i style="width:12px;height:12px;border-radius:3px;background:var(--z${i+1})"></i>${n}</span><span class="num">${wattsOf(a)}–${wattsOf(b)} W</span></div>`).join("")}</div></div>
   <h3 class="sectiontitle">FTP-Verlauf</h3>
@@ -1332,37 +1339,14 @@ function renderAccount(){
       <div class="btns"><button class="btn" type="submit">Speichern</button>${st&&st.connected?`<button class="btn ghost" type="button" id="icuoff">Trennen</button>`:""}</div>
       <p class="tag" style="margin:10px 0 0">So geht's: intervals.icu öffnen → Settings → ganz unten „Developer Settings“ → API Key kopieren. In intervals.icu einmal Garmin verbinden (Settings → Garmin, „Upload planned workouts“ an). Dann landen deine geplanten Einheiten der nächsten 14 Tage alle 30 Minuten automatisch auf der Uhr. Der Schlüssel wird nur gespeichert und lässt sich nicht wieder anzeigen.</p>
     </form>`}
-  const co=S.coach;
-  if(window.triCoach&&window.triCoach.info&&co&&co.coach){
-    const link=co.code?location.origin+location.pathname.replace(/[^/]*$/,"")+"?code="+encodeURIComponent(co.code):"";
-    h+=`<h3 class="sectiontitle">Meine Kunden</h3><div class="card">
-      <div class="row between"><span>Einladungscode</span><b class="num">${co.code?esc(co.code):"–"}</b></div>
-      <div class="btns">${co.code?`<button class="btn gold" type="button" id="invshare">Einladung teilen</button>`:""}<button class="btn ghost" type="button" id="invnew">${co.code?"Neuer Code":"Code erzeugen"}</button></div>
-      <p class="tag" style="margin:10px 0 0">Wer sich mit deinem Code registriert, erscheint hier. Ein neuer Code macht den alten ungültig, bestehende Kunden bleiben.</p>
-      <div class="list" style="margin-top:10px">${(co.clients||[]).length?co.clients.map(c=>`<div class="row between"><span><b>${esc(c.name)}</b><br><span class="tag">${esc(c.email)}</span></span><button class="btn sm" type="button" data-client="${esc(c.id)}">Ansehen</button></div>`).join(""):`<div class="tag">Noch keine Kunden.</div>`}</div>
-      ${link?`<input type="hidden" id="invlink" value="${esc(link)}">`:""}</div>`}
-  h+=renderCoachSlots();
-  if(co&&co.coach&&co.signups){
-    const ST={neu:"Neu",gespraech:"Erstgespräch",aktiv:"Kunde",abgesagt:"Abgesagt"};
-    const PK={online:"Online-Coaching",fueling:"Fueling pur",race:"Renntag-Paket"};
-    const pr=co.promo?`<div class="row between"><span>${esc(co.promo.active?co.promo.title:"Aktion")}</span><b>${co.promo.active?`${co.promo.left} von ${co.promo.slots} frei`:"beendet"}</b></div>${co.promo.next?`<div class="tag">danach ${co.promo.next.slots} × Founding-Rabatt ${co.promo.next.percent} %</div>`:""}`:"";
-    const nNew=co.signups.filter(x=>x.status==="neu").length;
-    h+=`<h3 class="sectiontitle">Coaching-Anmeldungen${nNew?` <span style="background:var(--gold);color:var(--green);border-radius:99px;padding:1px 8px;font-size:.8rem">${nNew} neu</span>`:""}</h3><div class="card">${pr}
-      <div class="btns"><button class="btn gold" type="button" id="cshare">Anmelde-Link teilen</button></div>
-      <div class="list" style="margin-top:10px">${co.signups.length?co.signups.map(x=>{
-        const tel=(x.phone||"").replace(/[^\d+]/g,"").replace(/^00/,"+").replace(/^0/,"+49");
-        const det=[["E-Mail",x.email],["Telefon",x.phone],["Ziel",x.goal],["Wettkampf",x.race_date&&new Date(x.race_date).toLocaleDateString("de-DE")],["Erfahrung",x.level],["Zeit/Woche",x.hours],["Geräte",x.devices],["Interesse",(x.extras||[]).map(e=>({vorort:"Vor-Ort-Einheiten",renntag:"Renntag-Paket"})[e]||e).join(", ")],["Preis",x.price_note],["Früher Start",x.early_start?"ja, vor Ende der Widerrufsfrist":""],["Nachricht",x.message]].filter(r=>r[1]);
-        return `<details class="signup" style="border-top:1px solid var(--line);padding:8px 0"><summary style="cursor:pointer;list-style:none"><div class="row between"><span><b>${esc(x.name)}</b>${x.promo?" 🎁":x.founding?" ⭐":""}<br><span class="tag">${esc(PK[x.package]||x.package)}${x.months?` · ${x.months} Mon.`:""}${x.fueling_addon?" + Fueling":""} · ${esc(new Date(x.created_at).toLocaleDateString("de-DE"))}</span></span><span class="tag" style="font-weight:700${x.status==="neu"?";color:var(--gold)":""}">${ST[x.status]||x.status}</span></div></summary>
-          <div style="margin-top:8px;font-size:.9rem">${det.map(r=>`<div><span class="tag">${r[0]}:</span> ${esc(String(r[1]))}</div>`).join("")}${x.promo?`<div><span class="tag">Aktion:</span> 1 Monat gratis</div>`:x.founding?`<div><span class="tag">Aktion:</span> Founding-Rabatt (erste Monate)</div>`:""}
-          <div class="btns" style="margin-top:8px">${tel?`<a class="btn sm" href="https://wa.me/${esc(tel.replace("+",""))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm ghost" href="tel:${esc(tel)}">Anrufen</a>`:""}<a class="btn sm ghost" href="mailto:${esc(x.email)}">E-Mail</a></div>
-          <label style="margin-top:8px">Status</label><select data-signup="${x.id}">${Object.keys(ST).map(k=>`<option value="${k}"${k===x.status?" selected":""}>${ST[k]}</option>`).join("")}</select>
-          ${x.user_id?`<p class="tag" style="margin:6px 0 0">Hat schon einen App-Zugang und steht oben bei „Meine Kunden“.</p>`:""}</div></details>`}).join(""):`<div class="tag">Noch keine Anmeldungen. Teile den Link, z. B. in deiner Instagram-Bio.</div>`}</div></div>`}
+  h+=renderPush();
+  if(isCoach())h+=`<h3 class="sectiontitle">Coaching</h3><div class="card"><div class="row between"><span>Athleten, Anmeldungen, Termine, Verträge und Rechnungen</span><button class="btn gold" type="button" data-cx="gocoach">Coach-Bereich</button></div></div>`;
   if(window.triLogout)h+=`<h3 class="sectiontitle">Konto</h3><div class="card"><button class="btn ghost" type="button" id="logout">Abmelden</button>
     <p class="tag" style="margin:10px 0 0">Beim Abmelden wird der Speicher auf diesem Gerät geleert. Deine Daten bleiben online.</p></div>`;
   return h}
 async function loadCoach(){try{const i=await window.triCoach.info();S.coach=i.coach?{...i,clients:await window.triCoach.clients()}:i;
-  if(i.coach&&window.triCoach.signups){try{S.coach.signups=await window.triCoach.signups();S.coach.promo=await window.triCoach.promo()}catch(e){}}}
-  catch(e){S.coach={coach:false}}if(S.view==="profile")render()}
+  if(i.coach&&window.triCoach.signups){try{S.coach.signups=await(window.triCoach.signups2||window.triCoach.signups)();S.coach.promo=await window.triCoach.promo()}catch(e){try{S.coach.signups=await window.triCoach.signups()}catch(_){}}}}
+  catch(e){S.coach={coach:false}}if(S.view==="profile"||S.view==="coach")render()}
 async function loadIcu(){try{S.icu=await window.triIntervals.status()}catch(e){S.icu={connected:false,error:"Status nicht abrufbar"}}if(S.view==="profile")render()}
 function bindAccount(){
   if(window.triIntervals&&S.icu===undefined){S.icu=null;loadIcu()}
@@ -1459,7 +1443,7 @@ function renderStart(){
   const acting=actingAs();
   if(acting){ // Coach sieht einen Athleten an: Fragebogen anzeigen
     if(S.cq===undefined){S.cq=null;loadClientStart()}
-    return`<h3 class="sectiontitle" style="margin-top:0">Fragebogen</h3><div class="card">${S.cq&&S.cq.sent?`<div class="tag">Ausgefüllt am ${esc(new Date(S.cq.sent).toLocaleDateString("de-DE"))}</div><div class="btns"><button class="btn" type="button" data-cq="open">Antworten ansehen</button></div>`:`<div class="tag">Noch nicht ausgefüllt.</div>`}</div>`}
+    return`<h3 class="sectiontitle" style="margin-top:0">Fragebogen</h3><div class="card">${S.cq&&S.cq.sent?`<div class="tag">Ausgefüllt am ${esc(new Date(S.cq.sent).toLocaleDateString("de-DE"))}</div><div class="btns"><button class="btn" type="button" data-cq="open">Antworten ansehen</button></div>`:`<div class="tag">Noch nicht ausgefüllt.</div>`}</div>${renderCoachCheckins()}`}
   if(!window.triClient)return"";
   if(S.ccoach===undefined){S.ccoach=null;loadClientStart();return""}
   if(!S.ccoach)return"";
@@ -1476,7 +1460,7 @@ function renderStart(){
   h+=`<h3 class="sectiontitle">Termine mit ${esc(S.ccoach.name||"deinem Coach")}</h3><div class="card">
     ${mine.length?`<div class="list">${mine.map(x=>`<div class="row between"><span><b>${esc(KSHORT[x.kind]||x.kind)}</b> · ${esc(fmtSlot(x.starts_at))}<br><span class="tag">${x.status==="anfrage"?"Anfrage, wartet auf Bestätigung":"bestätigt"}${x.place?" · "+esc(x.place):""}</span></span><button class="btn sm ghost" type="button" data-cq="cancel" data-id="${x.id}">Absagen</button></div>`).join("")}</div>`:`<div class="tag">Noch kein Termin gebucht.</div>`}
     <div class="btns"><button class="btn" type="button" data-cq="cqbook">Call oder Training buchen</button></div></div>`;
-  return h}
+  return h+renderClientExtras()}
 function bindStart(){
   document.querySelectorAll("[data-cq]").forEach(b=>b.onclick=async e=>{e.preventDefault();const a=b.dataset.cq;
     if(a==="cqopen"||a==="open")questionnaireSheet(!!actingAs());
@@ -1546,7 +1530,7 @@ async function bookingSheet(){
 // ---------- Termine (Coach) ----------
 function renderCoachSlots(){
   const co=S.coach;if(!co||!co.coach||!window.triCoach.slots)return"";
-  if(co.slots===undefined){co.slots=null;window.triCoach.slots().then(x=>{co.slots=x;if(S.view==="profile")render()}).catch(()=>{co.slots=[]});return""}
+  if(co.slots===undefined){co.slots=null;window.triCoach.slots().then(x=>{co.slots=x;reCoach()}).catch(()=>{co.slots=[]});return""}
   const list=co.slots||[],req=list.filter(x=>x.status==="anfrage"),rest=list.filter(x=>x.status!=="anfrage");
   const row=x=>`<div class="row between" style="padding:6px 0;border-top:1px solid var(--line)"><span><b>${esc(KSHORT[x.kind]||x.kind)}</b> · ${esc(fmtSlot(x.starts_at))} <span class="tag">${x.minutes} min${x.place?" · "+esc(x.place):""}</span><br>
     <span class="tag">${x.status==="frei"?"frei":x.status==="anfrage"?"Anfrage von <b>"+esc(x.client_name||"")+"</b>":"gebucht von <b>"+esc(x.client_name||"")+"</b>"}${x.client_note?" · „"+esc(x.client_note)+"“":""}</span></span>
@@ -1603,7 +1587,430 @@ document.getElementById("main").addEventListener("click",e=>{
   else if(a==="sprev"){S.statsWeek=addDays(S.statsWeek,-7);render()}
   else if(a==="snext"){S.statsWeek=addDays(S.statsWeek,7);render()}
 });
-const _render=render;render=function(){_render();const gl=document.getElementById("goalline");if(gl)gl.textContent=S.settings.goal||"";if(S.view==="profile"){bindProfile();bindAccount();bindStart();bindCoachSlots()}
+// ---------- Coaching-Ausbau: Coach-Bereich, Check-in, Vertrag, Rechnungen, Empfehlung, Push, Leistungstests ----------
+const PKG={online:"Online-Coaching",fueling:"Fueling pur",race:"Renntag-Paket"};
+const PRICE={online:{3:99,6:89,12:79},fueling:{1:49,3:49,6:49,12:49},race:{1:179}};
+const euro=n=>(Math.round((+n||0)*100)/100).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+const dDE=d=>d?new Date(d).toLocaleDateString("de-DE"):"";
+const isCoach=()=>!!(S.coach&&S.coach.coach)&&!actingAs();
+const cbadge=n=>n?` <span class="cbadge">${n}</span>`:"";
+const appBase=()=>location.origin+location.pathname.replace(/[^/]*$/,"");
+async function shareText(title,text,okMsg){
+  try{if(navigator.share){await navigator.share({title,text});return}}catch(e){if(e&&e.name==="AbortError")return}
+  try{await navigator.clipboard.writeText(text);toast(okMsg||"Kopiert")}catch(e){prompt("Kopieren:",text)}}
+function ensureCoachNav(){const nav=document.getElementById("nav");if(!nav)return;let b=nav.querySelector('[data-v="coach"]');
+  if(isCoach()&&!b){b=document.createElement("button");b.dataset.v="coach";
+    b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.5 5.5"/></svg>Coach`;
+    nav.insertBefore(b,nav.querySelector('[data-v="profile"]'))}
+  if(b){b.classList.toggle("on",S.view==="coach");
+    const n=isCoach()?((S.coach.signups||[]).filter(x=>x.status==="neu").length+(S.coach.slots||[]).filter(x=>x.status==="anfrage").length):0;
+    let d=b.querySelector(".nd");if(n&&!d){d=document.createElement("i");d.className="nd";b.appendChild(d)}else if(!n&&d)d.remove()}}
+const reCoach=()=>{if(S.view==="coach"||S.view==="profile")render()};
+
+// ---- Wochen-Check-in (Athlet) ----
+const CI=[["sleep","Schlaf"],["energy","Energie"],["legs","Beine"],["stress","Stress (5 = viel)"],["motivation","Motivation"]];
+const CIH={fit:"fit",angeschlagen:"angeschlagen",krank:"krank",verletzt:"verletzt / Schmerzen"};
+const ciWeek=()=>{const d=new Date();if(d.getDay()===1&&d.getHours()<12)d.setDate(d.getDate()-7);return iso(mondayOf(d))}; // Montagvormittag zählt noch zur Vorwoche
+const ciSum=c=>c?CI.map(([k,l])=>c[k]?`${l.split(" ")[0]} ${c[k]}`:"").filter(Boolean).join(" · ")+(c.health?` · ${CIH[c.health]||c.health}`:""):"";
+function checkinSheet(week){
+  const c=(S.checkins||{})[week]||{};
+  const scale=(k,l)=>`<label>${l}</label><div class="seg ci" data-k="${k}">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" class="${+c[k]===n?"on":""}">${n}</button>`).join("")}</div>`;
+  openSheet(`<h2>Wochen-Check-in</h2><p class="tag">Woche ab ${esc(fmtDate(parseIso(week)))} · 1 = schlecht, 5 = super. Dauert eine Minute und hilft mir, deinen Plan richtig zu steuern.</p>
+    <form id="cif">${CI.map(([k,l])=>scale(k,l)).join("")}
+    <label>Gesundheit</label><select name="health">${Object.entries(CIH).map(([k,v])=>`<option value="${k}"${c.health===k?" selected":""}>${v}</option>`).join("")}</select>
+    <label>Wie lief die Woche? Was steht nächste Woche an?</label><textarea name="comment" placeholder="z. B. Dienstreise Mi–Fr, Knie zwickt etwas">${esc(c.comment||"")}</textarea>
+    ${c.reply?`<div class="banner" style="margin-top:12px"><b>Antwort vom Coach:</b> ${esc(c.reply)}</div>`:""}
+    <div class="btns"><button class="btn" type="submit">${c.ts?"Aktualisieren":"Absenden"}</button></div></form>`,el=>{
+    const v={...c};el.querySelectorAll(".ci").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;v[g.dataset.k]=+b.dataset.n;g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b))});
+    el.querySelector("#cif").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);
+      if(CI.some(([k])=>!v[k])){toast("Bitte alle Skalen antippen");return}
+      const o={...v,health:fd.get("health"),comment:String(fd.get("comment")||"").trim(),ts:new Date().toISOString()};
+      S.checkins={...(S.checkins||{}),[week]:o};
+      try{await S.db.doc("checkin/"+week).set(o);toast("Danke! Check-in ist bei mir.");closeSheet();render()}catch(_){toast("Speichern fehlgeschlagen")}}})}
+async function loadCheckins(){if(!S.db)return;try{const q=await S.db.collection("checkin").get();const o={};q.docs.forEach(d=>o[d.id]=d.data());S.checkins=o}catch(e){S.checkins=S.checkins||{}}}
+
+// ---- Athleten-Karten: Check-in, Vertrag, Rechnungen, Empfehlen ----
+async function loadClientExtras(){
+  await loadCheckins();
+  if(window.triClient){const t=window.triClient;
+    await Promise.all([t.contracts().then(x=>S.ccontracts=x).catch(()=>S.ccontracts=[]),t.invoices().then(x=>S.cinvoices=x).catch(()=>S.cinvoices=[]),
+      t.ref().then(x=>S.cref=x).catch(()=>S.cref=null)])}
+  S.cxLoaded=true;if(S.view==="profile")render()}
+function renderClientExtras(){
+  if(!S.ccoach)return"";
+  if(!S.cxLoaded){if(!S.cxLoading){S.cxLoading=true;loadClientExtras()}return""}
+  const wk=ciWeek(),ci=(S.checkins||{})[wk];let h="";
+  const open=(S.ccontracts||[]).find(c=>c.status==="offen"),conf=(S.ccontracts||[]).find(c=>c.status==="bestaetigt");
+  if(open)h+=`<div class="card" style="border:2px solid var(--gold);margin-top:12px"><b>Dein Coaching-Vertrag ist da</b><div class="tag">${esc(PKG[open.package]||open.package)}${open.months?` · ${open.months} Monate`:""}${open.price_month?` · ${euro(open.price_month)} pro Monat`:""}</div>
+    <div class="btns"><button class="btn gold" type="button" data-cx="ctopen" data-id="${open.id}">Lesen und bestätigen</button></div></div>`;
+  h+=`<h3 class="sectiontitle">Wochen-Check-in</h3><div class="card"><div class="row between"><span>${ci&&ci.ts?`<b>Diese Woche erledigt</b><br><span class="tag">${esc(ciSum(ci))}</span>`:`<b>Wie war deine Woche?</b><br><span class="tag">5 kurze Fragen, eine Minute</span>`}</span>
+    <button class="btn sm${ci&&ci.ts?" ghost":""}" type="button" data-cx="ci" data-w="${wk}">${ci&&ci.ts?"Ändern":"Ausfüllen"}</button></div>
+    ${ci&&ci.reply?`<div class="banner" style="margin:10px 0 0"><b>Coach:</b> ${esc(ci.reply)}</div>`:""}</div>`;
+  if(conf){const pay=conf.payment_link&&!conf.paid;
+    h+=`<h3 class="sectiontitle">Mein Coaching</h3><div class="card"><div class="row between"><span><b>${esc(PKG[conf.package]||conf.package)}</b>${conf.months?` · ${conf.months} Monate`:""}<br><span class="tag">bestätigt am ${dDE(conf.confirmed_at)}${conf.start_date?` · Start ${dDE(conf.start_date)}`:""}</span></span>
+      <button class="btn sm ghost" type="button" data-cx="ctview" data-id="${conf.id}">Vertrag</button></div>
+      ${pay?`<p class="tag" style="margin:10px 0 0">Letzter Schritt: Zahlung einrichten. Danach geht's los.</p><div class="btns"><a class="btn gold" href="${esc(conf.payment_link)}" target="_blank" rel="noopener">Abo starten</a></div>`:conf.paid?`<div class="tag" style="margin-top:6px">Zahlung eingerichtet ✓</div>`:""}</div>`}
+  if((S.cinvoices||[]).length)h+=`<h3 class="sectiontitle">Meine Rechnungen</h3><div class="card"><div class="list">${S.cinvoices.map(i=>`<div class="row between"><span><b class="num">${esc(i.number)}</b> · ${dDE(i.issue_date)}<br><span class="tag">${euro(i.total)}${i.paid_at?" · bezahlt":""}${i.cancels?" · Storno":""}</span></span><button class="btn sm ghost" type="button" data-cx="invprint" data-id="${i.id}" data-src="mine">Ansehen</button></div>`).join("")}</div></div>`;
+  if(S.cref)h+=`<h3 class="sectiontitle">Freunde einladen</h3><div class="card"><p style="margin:0 0 8px">Wenn sich jemand über deinen Link anmeldet und Kunde wird, bekommst du <b>einen Monat gratis</b>.</p>
+    <div class="row between"><span>Dein Code</span><b class="num">${esc(S.cref.code)}</b></div>
+    <div class="tag" style="margin-top:4px">${S.cref.signups||0} angemeldet · ${S.cref.active||0} Kunde${S.cref.rewards?` · ${S.cref.rewards} Gratis-Monat${S.cref.rewards>1?"e":""} gutgeschrieben`:""}</div>
+    <div class="btns"><button class="btn gold" type="button" data-cx="refshare">Link teilen</button></div></div>`;
+  return h}
+function contractClientSheet(id,view){
+  const c=(S.ccontracts||[]).find(x=>x.id==id);if(!c)return;
+  openSheet(`<h2>Coaching-Vertrag</h2><div class="card" style="white-space:pre-wrap;font-size:.88rem;max-height:45vh;overflow:auto">${esc(c.body)}</div>
+    ${view||c.status!=="offen"?`<p class="tag">Bestätigt am ${dDE(c.confirmed_at)} von ${esc(c.confirmed_name||"")}.</p>`:`<form id="ctf">
+    <label>Vor- und Nachname</label><input name="name" required autocomplete="name">
+    <label>Rechnungsanschrift</label><textarea name="addr" required placeholder="Straße Nr.\nPLZ Ort" autocomplete="street-address"></textarea>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:12px"><input type="checkbox" name="early" style="width:auto;margin-top:3px"> Das Coaching soll schon vor Ende der 14-tägigen Widerrufsfrist beginnen. Mir ist klar, dass ich bei einem Widerruf die bis dahin erbrachte Leistung anteilig zahle.</label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" name="ok" required style="width:auto;margin-top:3px"> Ich habe den Vertrag und die <a href="coaching.html#widerruf" target="_blank">Widerrufsbelehrung</a> gelesen.</label>
+    <div class="btns"><button class="btn gold" type="submit">Zahlungspflichtig bestätigen</button></div>
+    <p class="tag">Mit dem Klick kommt der Vertrag verbindlich zustande. Du bekommst ihn hier jederzeit wieder angezeigt.</p></form>`}`,el=>{
+    const f=el.querySelector("#ctf");if(!f)return;
+    f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f);
+      try{const ok=await window.triClient.confirm(c.id,String(fd.get("name")).trim(),!!fd.get("early"),String(fd.get("addr")).trim());
+        if(!ok){toast("Vertrag ist nicht mehr offen");return}
+        toast("Bestätigt. Danke!");closeSheet();S.cxLoaded=false;S.cxLoading=false;render()}
+      catch(err){toast(/Anschrift/.test(err.message||"")?"Bitte vollständige Anschrift eintragen":/Name/.test(err.message||"")?"Bitte vollständigen Namen eintragen":"Ging nicht, bitte nochmal")}}})}
+
+// ---- Check-ins im Athleten-Profil (Coach-Ansicht) mit Antwort ----
+function renderCoachCheckins(){
+  if(S.checkins===undefined){S.checkins=null;loadCheckins().then(()=>{if(S.view==="profile")render()});return""}
+  const ks=Object.keys(S.checkins||{}).sort().reverse().slice(0,6);
+  return`<h3 class="sectiontitle">Wochen-Check-ins</h3><div class="card">${ks.length?ks.map(k=>{const c=S.checkins[k];
+    return`<div style="padding:6px 0;border-top:1px solid var(--line)"><b>Woche ab ${esc(fmtDate(parseIso(k)))}</b><div class="tag">${esc(ciSum(c))}</div>${c.comment?`<div style="font-size:.9rem">„${esc(c.comment)}“</div>`:""}
+      <div class="row" style="gap:6px;margin-top:6px"><input data-cireply="${k}" placeholder="Antwort an den Athleten" value="${esc(c.reply||"")}"><button class="btn sm" type="button" data-cx="cireply" data-w="${k}">Senden</button></div></div>`}).join(""):`<div class="tag">Noch keine Check-ins.</div>`}</div>`}
+
+// ---- Push ----
+function renderPush(){
+  if(!window.triPush)return"";
+  const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  let body;
+  if(!window.triPush.supported())body=ios&&!isStandalone()?`<div class="tag">Auf iPhone und iPad gehen Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt. <a href="install.html">So geht's</a></div>`:`<div class="tag">Dieser Browser unterstützt keine Benachrichtigungen.</div>`;
+  else{const p=window.triPush.permission(),n=S.pushN;
+    body=p==="denied"?`<div class="tag">Benachrichtigungen sind in den Einstellungen des Geräts blockiert. Dort für diese App erlauben.</div>`:
+      `<div class="row between"><span>${p==="granted"&&n?`<b style="color:var(--bike)">An</b> <span class="tag">auf ${n} Gerät${n>1?"en":""}</span>`:"Aus"}</span><button class="btn sm${p==="granted"&&n?" ghost":""}" type="button" data-cx="push">${p==="granted"&&n?"Dieses Gerät hinzufügen":"Einschalten"}</button></div>
+      <p class="tag" style="margin:8px 0 0">${isCoach()?"Du bekommst eine Nachricht bei neuen Anmeldungen, Terminanfragen, bestätigten Verträgen, Check-ins und Antworten.":"Du bekommst eine Nachricht bei neuen Terminen, deinem Vertrag und Feedback vom Coach."}</p>`;
+    if(S.pushN===undefined){S.pushN=0;window.triPush.status().then(x=>{S.pushN=x||0;if(S.view==="profile")render()}).catch(()=>{})}}
+  return`<h3 class="sectiontitle">Benachrichtigungen</h3><div class="card">${body}</div>`}
+
+// ---- Coach-Bereich ----
+function cx(){return S.cx||(S.cx={tab:"athleten",yr:new Date().getFullYear()})}
+function clientName(id){const a=(cx().ov||[]).find(x=>x.id===id)||((S.coach&&S.coach.clients)||[]).find(x=>x.id===id);return a?a.name:"Athlet"}
+function renderCoach(){
+  if(!isCoach())return`<div class="card"><div class="tag">${S.coach===null?"Lade …":"Nur für Coaches."}</div></div>`;
+  const X=cx(),co=S.coach;
+  const nNew=(co.signups||[]).filter(x=>x.status==="neu").length,nReq=(co.slots||[]).filter(x=>x.status==="anfrage").length;
+  if(co.slots===undefined)renderCoachSlots(); // lädt Termine für den Zähler
+  const tabs=[["athleten","Athleten"],["anmeldungen","Anmeldungen",nNew],["termine","Termine",nReq],["vertraege","Verträge"],["rechnungen","Rechnungen"]];
+  let h=`<h2 style="font-size:1.05rem;margin-bottom:10px">Coach-Bereich</h2><div class="seg ctabs">${tabs.map(([k,l,n])=>`<button type="button" data-cx="tab" data-t="${k}" class="${X.tab===k?"on":""}">${l}${cbadge(n)}</button>`).join("")}</div>`;
+  if(X.tab==="athleten")h+=renderCoachAthletes();
+  else if(X.tab==="anmeldungen")h+=renderSignups();
+  else if(X.tab==="termine")h+=renderCoachSlots();
+  else if(X.tab==="vertraege")h+=renderContracts();
+  else h+=renderInvoices();
+  return h}
+async function loadCx(k){const X=cx(),t=window.triCoach;
+  try{if(k==="ov")X.ov=await t.overview();else if(k==="contracts")X.contracts=await t.contracts();else if(k==="inv")X.inv=await t.invoices(X.yr);
+    else if(k==="seller")X.seller=await t.seller();else if(k==="links")X.links=await t.payLinks()}
+  catch(e){X[k==="inv"?"inv":k]=X[k==="inv"?"inv":k]||(k==="seller"||k==="links"?{}:[]);toast("Laden fehlgeschlagen")}
+  reCoach()}
+function need(k){const X=cx(),key=k==="inv"?"inv":k;if(X[key]===undefined){X[key]=null;loadCx(k);return false}return X[key]!==null}
+function renderCoachAthletes(){
+  const co=S.coach,X=cx();const link=co.code?appBase()+"?code="+encodeURIComponent(co.code):"";
+  let h=`<div class="card" style="margin-top:10px"><div class="row between"><span>Einladungscode</span><b class="num">${co.code?esc(co.code):"–"}</b></div>
+    <div class="btns">${co.code?`<button class="btn gold" type="button" id="invshare">Einladung teilen</button>`:""}<button class="btn ghost" type="button" id="invnew">${co.code?"Neuer Code":"Code erzeugen"}</button></div>
+    ${link?`<input type="hidden" id="invlink" value="${esc(link)}">`:""}
+    <p class="tag" style="margin:8px 0 0">Neue Kunden über die Coaching-Anmeldung bekommen ihren Zugang automatisch. Der Code ist für alle anderen.</p></div>`;
+  if(!need("ov"))return h+`<div class="tag" style="margin-top:12px">Lade Athleten …</div>`;
+  const today=new Date();
+  h+=`<h3 class="sectiontitle">${X.ov.length} Athlet${X.ov.length===1?"":"en"}</h3>`;
+  h+=X.ov.length?X.ov.map(a=>{const days=a.last_log?Math.floor((today-new Date(a.last_log))/864e5):null;
+    const flags=[];if(a.fb_for_coach)flags.push(`${a.fb_for_coach} Antwort${a.fb_for_coach>1?"en":""} an dich`);
+    if(days!==null&&days>=5)flags.push(`seit ${days} Tagen nichts eingetragen`);if(days===null)flags.push("noch nichts eingetragen");
+    const ci=a.checkin,ciOld=!ci||ci.week<iso(addDays(mondayOf(today),-7));if(ci&&/krank|verletzt/.test(ci.health||""))flags.push(CIH[ci.health]);
+    if(a.contract==="offen")flags.push("Vertrag noch offen");
+    return`<div class="card" style="margin-bottom:8px"><div class="row between"><span><b>${esc(a.name)}</b><br><span class="tag">${esc(a.email)}</span></span><button class="btn sm" type="button" data-client="${esc(a.id)}">Ansehen</button></div>
+      <div class="stats" style="margin:8px 0 0"><div class="stat"><b class="num">${a.week_done}/${a.week_planned}</b><span>diese Woche</span></div>
+      <div class="stat"><b class="num">${a.last_log?esc(fmtDate(new Date(a.last_log))):"–"}</b><span>zuletzt aktiv</span></div>
+      <div class="stat"><b class="num">${a.questionnaire?"✓":"–"}</b><span>Fragebogen</span></div>
+      <div class="stat"><b class="num">${a.contract==="bestaetigt"?"✓":a.contract==="offen"?"offen":"–"}</b><span>Vertrag</span></div></div>
+      <div class="tag" style="margin-top:6px">Check-in: ${ci?`${esc(fmtDate(parseIso(ci.week)))} · ${esc(ciSum(ci))}${ciOld?" (alt)":""}`:"noch keiner"}${a.next_slot?` · Termin ${esc(fmtSlot(a.next_slot))}`:""}</div>
+      ${flags.length?`<div style="margin-top:6px;color:var(--gold);font-weight:600;font-size:.85rem">${flags.map(esc).join(" · ")}</div>`:""}</div>`}).join(""):`<div class="card"><div class="tag">Noch keine Athleten.</div></div>`;
+  return h}
+function renderSignups(){
+  const co=S.coach;if(!co.signups)return`<div class="tag" style="margin-top:12px">Lade …</div>`;
+  const ST={neu:"Neu",gespraech:"Erstgespräch",aktiv:"Kunde",abgesagt:"Abgesagt"};
+  const pr=co.promo?`<div class="row between"><span>${esc(co.promo.active?co.promo.title:"Aktion")}</span><b>${co.promo.active?`${co.promo.left} von ${co.promo.slots} frei`:"beendet"}</b></div>${co.promo.next?`<div class="tag">danach ${co.promo.next.slots} × Founding-Rabatt ${co.promo.next.percent} %</div>`:""}`:"";
+  return`<div class="card" style="margin-top:10px">${pr}
+    <div class="btns"><button class="btn gold" type="button" id="cshare">Anmelde-Link teilen</button></div>
+    <div class="list" style="margin-top:10px">${co.signups.length?co.signups.map(x=>{
+      const tel=(x.phone||"").replace(/[^\d+]/g,"").replace(/^00/,"+").replace(/^0/,"+49");
+      const det=[["E-Mail",x.email],["Telefon",x.phone],["Ziel",x.goal],["Wettkampf",x.race_date&&new Date(x.race_date).toLocaleDateString("de-DE")],["Erfahrung",x.level],["Zeit/Woche",x.hours],["Geräte",x.devices],["Interesse",(x.extras||[]).map(e=>({vorort:"Vor-Ort-Einheiten",renntag:"Renntag-Paket"})[e]||e).join(", ")],["Preis",x.price_note],["Früher Start",x.early_start?"ja, vor Ende der Widerrufsfrist":""],["Empfohlen von",x.referrer_name],["Nachricht",x.message]].filter(r=>r[1]);
+      return`<details class="signup" style="border-top:1px solid var(--line);padding:8px 0"><summary style="cursor:pointer;list-style:none"><div class="row between"><span><b>${esc(x.name)}</b>${x.promo?" 🎁":x.founding?" ⭐":""}${x.referred_by?" 🤝":""}<br><span class="tag">${esc(PKG[x.package]||x.package)}${x.months?` · ${x.months} Mon.`:""}${x.fueling_addon?" + Fueling":""} · ${esc(dDE(x.created_at))}</span></span><span class="tag" style="font-weight:700${x.status==="neu"?";color:var(--gold)":""}">${ST[x.status]||x.status}</span></div></summary>
+        <div style="margin-top:8px;font-size:.9rem">${det.map(r=>`<div><span class="tag">${r[0]}:</span> ${esc(String(r[1]))}</div>`).join("")}${x.promo?`<div><span class="tag">Aktion:</span> 1 Monat gratis</div>`:x.founding?`<div><span class="tag">Aktion:</span> Founding-Rabatt (erste Monate)</div>`:""}
+        <div class="btns" style="margin-top:8px">${tel?`<a class="btn sm" href="https://wa.me/${esc(tel.replace("+",""))}" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm ghost" href="tel:${esc(tel)}">Anrufen</a>`:""}<a class="btn sm ghost" href="mailto:${esc(x.email)}">E-Mail</a>
+          ${x.user_id?`<button class="btn sm gold" type="button" data-cx="ctnew" data-client="${esc(x.user_id)}" data-signup="${x.id}">Vertrag senden</button>`:""}</div>
+        <label style="margin-top:8px">Status</label><select data-signup="${x.id}">${Object.keys(ST).map(k=>`<option value="${k}"${k===x.status?" selected":""}>${ST[k]}</option>`).join("")}</select>
+        ${x.referred_by?`<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:8px"><input type="checkbox" data-refrew="${x.id}" style="width:auto"${x.ref_reward?" checked":""}> Gratis-Monat für ${esc(x.referrer_name||"den Werber")} gutgeschrieben</label>`:""}</div></details>`}).join(""):`<div class="tag">Noch keine Anmeldungen. Teile den Link, z. B. in deiner Instagram-Bio.</div>`}</div></div>`}
+
+// ---- Verträge (Coach) ----
+const LINKKEYS=[["online_3","Online 3 Monate"],["online_6","Online 6 Monate"],["online_12","Online 12 Monate"],["fueling","Fueling pur"],["race","Renntag-Paket"]];
+function renderContracts(){
+  const X=cx();const ok=need("contracts")&&need("links");need("ov");need("seller");
+  if(!ok)return`<div class="tag" style="margin-top:12px">Lade …</div>`;
+  const ST={offen:"wartet auf Bestätigung",bestaetigt:"bestätigt",zurueckgezogen:"zurückgezogen"};
+  return`<div class="btns" style="margin-top:10px"><button class="btn gold" type="button" data-cx="ctnew">Neuer Vertrag</button></div>
+    <div class="card" style="margin-top:10px">${X.contracts.length?X.contracts.map(c=>`<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row between"><span><b>${esc(clientName(c.client_id))}</b><br>
+      <span class="tag">${esc(PKG[c.package]||c.package)}${c.months?` · ${c.months} Mon.`:""}${c.price_month?` · ${euro(c.price_month)}/Mon.`:""} · gesendet ${dDE(c.sent_at)}</span></span>
+      <span class="tag" style="font-weight:700${c.status==="offen"?";color:var(--gold)":""}">${ST[c.status]||c.status}</span></div>
+      ${c.status==="bestaetigt"?`<div class="tag">bestätigt ${dDE(c.confirmed_at)} von ${esc(c.confirmed_name||"")}${c.early_start?" · Start vor Ende der Widerrufsfrist gewünscht":""}</div>`:""}
+      <div class="btns" style="margin-top:6px"><button class="btn sm ghost" type="button" data-cx="ctshow" data-id="${c.id}">Text</button>
+      ${c.status==="bestaetigt"?`<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500"><input type="checkbox" data-ctpaid="${c.id}" style="width:auto"${c.paid?" checked":""}> Zahlung läuft</label>
+        <button class="btn sm" type="button" data-cx="invnew" data-ct="${c.id}">Rechnung</button>`:""}</div></div>`).join(""):`<div class="tag">Noch keine Verträge. Verträge schickst du am einfachsten aus einer Anmeldung heraus.</div>`}</div>
+    <h3 class="sectiontitle">Zahlungs-Links (Abo)</h3><form class="card" id="plform">
+      <p class="tag" style="margin-top:0">Lege in Stripe (Payment Links) oder PayPal (Abo-Button) je Paket ein Abo an und füge die Links hier ein. Sie werden automatisch in neue Verträge übernommen; nach der Bestätigung sieht der Athlet den Button „Abo starten“.</p>
+      ${LINKKEYS.map(([k,l])=>`<label>${l}</label><input name="${k}" type="url" placeholder="https://buy.stripe.com/…" value="${esc((X.links||{})[k]||"")}">`).join("")}
+      <div class="btns"><button class="btn" type="submit">Speichern</button></div></form>`}
+function contractText(v){
+  const s=cx().seller||{},m=+v.months||0,p=+v.price_month||0,add=v.fueling_addon?29:0;
+  const desc={online:"individueller Trainingsplan für Schwimmen, Radfahren und Laufen in der ML Tri Training App, Anpassung nach Rückmeldung und Trainingsdaten, wöchentlicher Check-in, Feedback zu absolvierten Einheiten, Erreichbarkeit per App/WhatsApp (Antwort werktags innerhalb von 24 Stunden) und Coaching-Calls nach Absprache"+(v.fueling_addon?"; zusätzlich Fueling-Add-on (Ernährungs- und Verpflegungsplanung)":""),
+    fueling:"individuelle Ernährungs- und Verpflegungsplanung (Fueling) für Training und Wettkampf",race:"Renntag-Paket: Rennplanung, Pacing- und Verpflegungsstrategie für den Wettkampf"}[v.package]||v.package;
+  return`Coaching-Vereinbarung
+
+zwischen
+${s.name||"Maximilian Lorbach"}${/ML Tri/.test(s.name||"")?"":", ML Tri Coaching"}, ${(s.address||"Kirchhofstraße 25A, 47877 Willich").replace(/\n/g,", ")}
+(im Folgenden „Coach“)
+
+und
+${v.client_name}
+(im Folgenden „Athlet/in“)
+
+1. Leistung
+Der Coach erbringt: ${desc}. Das Coaching ist eine Dienstleistung; ein bestimmter sportlicher Erfolg ist nicht geschuldet.
+
+2. Laufzeit und Kündigung
+${v.package==="race"?"Einmalige Leistung zum vereinbarten Wettkampf.":`Mindestlaufzeit ${m} Monat${m===1?"":"e"} ab ${v.start_date?new Date(v.start_date).toLocaleDateString("de-DE"):"Coaching-Start"}. Danach läuft das Coaching monatlich weiter und kann mit 14 Tagen Frist zum Monatsende gekündigt werden. Bei längerer Verletzung oder Krankheit besteht ein Sonderkündigungsrecht.`}
+
+3. Vergütung
+${v.package==="race"?`Einmalig ${euro(p)}.`:`${euro(p+add)} pro Monat${add?` (inkl. Fueling-Add-on ${euro(add)})`:""}, fällig jeweils monatlich im Voraus.`} Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.${v.promo_note?`
+Aktion: ${v.promo_note}`:""}
+Die Zahlung erfolgt per Abo-Link (Lastschrift, Karte oder PayPal) oder Überweisung. Rechnungen stellt der Coach in der App bereit.
+
+4. Mitwirkung der Athletin / des Athleten
+Ehrliche Rückmeldung, wöchentlicher Check-in, Zugriff auf Trainingsdaten (z. B. über intervals.icu) und sofortige Information bei Verletzung, Krankheit oder Beschwerden. Die Athletin / der Athlet versichert, gesundheitlich für Ausdauertraining geeignet zu sein, und lässt dies im Zweifel ärztlich abklären. Das Training erfolgt auf eigene Verantwortung.
+
+5. Haftung
+Der Coach haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei Verletzung von Leben, Körper oder Gesundheit; im Übrigen nur bei Verletzung wesentlicher Vertragspflichten und begrenzt auf den vorhersehbaren Schaden.
+
+6. Datenschutz
+Trainings-, Gesundheits- und Kontaktdaten werden ausschließlich für das Coaching verarbeitet und bei Supabase in Frankfurt (EU) gespeichert. Details: https://mltricoaching.de/#datenschutz
+
+7. Widerrufsrecht
+Als Verbraucher/in hast du ein 14-tägiges Widerrufsrecht ab Vertragsschluss. Die Widerrufsbelehrung findest du unter ${appBase()}coaching.html#widerruf. Verlangst du, dass das Coaching vor Ende der Widerrufsfrist beginnt, zahlst du im Fall des Widerrufs den Anteil der bis dahin erbrachten Leistungen.
+
+8. Schlussbestimmungen
+Änderungen bedürfen der Textform. Sollte eine Bestimmung unwirksam sein, bleibt der Vertrag im Übrigen wirksam. Es gilt deutsches Recht.
+
+Der Vertrag kommt zustande, wenn die Athletin / der Athlet ihn in der App mit „zahlungspflichtig bestätigen“ annimmt.`}
+function contractSheet(clientId,signupId){
+  const X=cx(),co=S.coach;const sg=signupId?(co.signups||[]).find(x=>x.id==signupId):null;
+  const clients=X.ov||co.clients||[];
+  const v={client_id:clientId||(clients[0]&&clients[0].id)||"",package:sg?sg.package:"online",months:sg&&sg.months?sg.months:6,fueling_addon:sg?!!sg.fueling_addon:false,
+    start_date:iso(addDays(mondayOf(new Date()),7)),promo_note:sg&&sg.promo?`Gratis-Monat: Der letzte Monat der Mindestlaufzeit (Monat ${sg.months||6}) ist kostenlos.`:sg&&sg.founding?"Founding-Athletes-Rabatt: 15 % auf die ersten 3 Monate.":""};
+  v.price_month=(PRICE[v.package]||{})[v.months]||"";
+  const linkFor=v=>(X.links||{})[v.package==="online"?"online_"+v.months:v.package]||"";
+  openSheet(`<h2>Vertrag senden</h2><form id="ctform">
+    <label>Athlet/in</label><select name="client_id">${clients.map(c=>`<option value="${esc(c.id)}"${c.id===v.client_id?" selected":""}>${esc(c.name)}</option>`).join("")}</select>
+    <div class="grid2"><div><label>Paket</label><select name="package">${Object.entries(PKG).map(([k,l])=>`<option value="${k}"${k===v.package?" selected":""}>${l}</option>`).join("")}</select></div>
+    <div><label>Laufzeit (Monate)</label><select name="months">${[1,3,6,12].map(n=>`<option${n==v.months?" selected":""}>${n}</option>`).join("")}</select></div>
+    <div><label>Preis pro Monat (€)</label><input name="price_month" type="number" step="1" inputmode="decimal" value="${esc(v.price_month)}"></div>
+    <div><label>Start</label><input name="start_date" type="date" value="${v.start_date}"></div></div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="fueling_addon" style="width:auto"${v.fueling_addon?" checked":""}> Fueling-Add-on (+29 €/Monat)</label>
+    <label>Aktion</label><input name="promo_note" value="${esc(v.promo_note)}" placeholder="leer = keine">
+    <label>Zahlungs-Link</label><input name="payment_link" type="url" value="${esc(linkFor(v))}" placeholder="aus „Zahlungs-Links“ oder leer lassen">
+    <label>Vertragstext (wird so gespeichert und angezeigt)</label><textarea name="body" style="min-height:240px;font-size:.82rem"></textarea>
+    <div class="btns"><button class="btn gold" type="submit">An Athlet/in senden</button><button class="btn ghost" type="button" id="ctre">Text neu erzeugen</button></div>
+    <p class="tag">Ein älterer, noch offener Vertrag für dieselbe Person wird dabei zurückgezogen. Bitte den Text einmal von deinem Steuerberater/Anwalt prüfen lassen.</p></form>`,el=>{
+    const f=el.querySelector("#ctform");
+    const read=()=>{const fd=new FormData(f);const o={client_id:fd.get("client_id"),package:fd.get("package"),months:+fd.get("months"),price_month:fd.get("price_month"),start_date:fd.get("start_date"),
+      fueling_addon:!!fd.get("fueling_addon"),promo_note:String(fd.get("promo_note")||"").trim(),payment_link:String(fd.get("payment_link")||"").trim(),signup_id:signupId||""};
+      o.client_name=(clients.find(c=>c.id===o.client_id)||{}).name||"";return o};
+    const regen=()=>{f.elements.body.value=contractText(read())};regen();
+    f.elements.package.onchange=f.elements.months.onchange=()=>{const o=read();const p=(PRICE[o.package]||{})[o.months];if(p)f.elements.price_month.value=p;f.elements.payment_link.value=linkFor(o)||f.elements.payment_link.value;regen()};
+    ["client_id","price_month","start_date","fueling_addon","promo_note"].forEach(n=>f.elements[n].onchange=regen);
+    el.querySelector("#ctre").onclick=regen;
+    f.onsubmit=async e=>{e.preventDefault();const o=read();o.body=f.elements.body.value.trim();if(!o.client_id){toast("Bitte Athlet/in wählen");return}
+      try{await window.triCoach.contractSend(o);toast("Vertrag gesendet");closeSheet();X.contracts=undefined;X.tab="vertraege";S.view="coach";render()}catch(_){toast("Ging nicht, bitte nochmal")}}})}
+
+// ---- Rechnungen (Coach) ----
+function renderInvoices(){
+  const X=cx();const ok=need("seller")&&need("inv");need("ov");
+  if(!ok)return`<div class="tag" style="margin-top:12px">Lade …</div>`;
+  const s=X.seller||{},inv=X.inv||[];const ready=s.name&&s.address&&s.tax_no;
+  const sum=(a,f)=>a.filter(f).reduce((t,i)=>t+(+i.total||0),0);
+  const paid=sum(inv,i=>i.paid_at),open=sum(inv,i=>!i.paid_at&&!i.cancels&&!i.cancelled_by);
+  const byM={};inv.filter(i=>i.paid_at).forEach(i=>{const m=String(i.paid_at).slice(0,7);byM[m]=(byM[m]||0)+(+i.total||0)});
+  const yrs=[];for(let y=new Date().getFullYear();y>=2026;y--)yrs.push(y);
+  return`${ready?"":`<div class="banner" style="margin-top:10px">Bevor du Rechnungen schreibst: unten Name, Anschrift und Steuernummer eintragen.</div>`}
+  <div class="row between" style="margin-top:10px"><select id="invyr" style="width:auto">${yrs.map(y=>`<option${y==X.yr?" selected":""}>${y}</option>`).join("")}</select>
+    <button class="btn gold" type="button" data-cx="invnew"${ready?"":" disabled"}>Neue Rechnung</button></div>
+  <div class="stats" style="margin-top:10px"><div class="stat"><b class="num">${euro(paid)}</b><span>eingenommen ${X.yr}</span></div><div class="stat"><b class="num">${euro(open)}</b><span>offen</span></div><div class="stat"><b class="num">${inv.length}</b><span>Rechnungen</span></div></div>
+  ${Object.keys(byM).length?`<div class="card"><div class="list">${Object.keys(byM).sort().reverse().map(m=>`<div class="row between"><span>${new Date(m+"-01").toLocaleDateString("de-DE",{month:"long",year:"numeric"})}</span><b class="num">${euro(byM[m])}</b></div>`).join("")}</div></div>`:""}
+  <h3 class="sectiontitle">Rechnungen ${X.yr}</h3><div class="card">${inv.length?inv.map(i=>`<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row between"><span><b class="num">${esc(i.number)}</b> · ${dDE(i.issue_date)}<br><span class="tag">${esc(i.buyer_name)}${i.cancels?" · Storno":""}${i.cancelled_by?" · storniert":""}</span></span>
+    <span style="text-align:right"><b class="num">${euro(i.total)}</b><br><span class="tag" style="${i.paid_at?"":"color:var(--gold);font-weight:700"}">${i.paid_at?"bezahlt "+dDE(i.paid_at)+(i.pay_method?" · "+esc(i.pay_method):""):i.cancels||i.cancelled_by?"":"offen"}</span></span></div>
+    <div class="btns" style="margin-top:6px"><button class="btn sm ghost" type="button" data-cx="invprint" data-id="${i.id}">Ansehen / PDF</button>
+      ${!i.cancels&&!i.cancelled_by?`<button class="btn sm${i.paid_at?" ghost":""}" type="button" data-cx="invpaid" data-id="${i.id}">${i.paid_at?"Zahlung ändern":"Bezahlt"}</button><button class="btn sm ghost" type="button" data-cx="invcancel" data-id="${i.id}">Stornieren</button>`:""}</div></div>`).join(""):`<div class="tag">Noch keine Rechnungen in ${X.yr}.</div>`}</div>
+  <div class="btns"><button class="btn ghost" type="button" data-cx="csv">CSV ${X.yr} (Steuerberater)</button><button class="btn ghost" type="button" data-cx="archive">Archiv-Export (alles)</button></div>
+  <h3 class="sectiontitle">Rechnungsdaten</h3><form class="card" id="sellform">
+    <label>Name / Firma</label><input name="name" value="${esc(s.name||"Maximilian Lorbach · ML Tri Coaching")}">
+    <label>Anschrift</label><textarea name="address">${esc(s.address||"Kirchhofstraße 25A\n47877 Willich")}</textarea>
+    <div class="grid2"><div><label>Steuernummer</label><input name="tax_no" value="${esc(s.tax_no||"")}" placeholder="vom Finanzamt"></div><div><label>E-Mail</label><input name="email" value="${esc(s.email||"kontakt@mltricoaching.de")}"></div>
+    <div><label>IBAN</label><input name="iban" value="${esc(s.iban||"")}"></div><div><label>Bank</label><input name="bank" value="${esc(s.bank||"")}"></div></div>
+    <div class="btns"><button class="btn" type="submit">Speichern</button></div></form>
+  <p class="tag" style="margin:10px 2px">So bleibt alles revisionssicher (GoBD): Rechnungen bekommen fortlaufende Nummern ohne Lücken (ML-Jahr-Nummer), lassen sich nach dem Ausstellen nicht mehr ändern oder löschen, Korrekturen laufen nur über eine Storno-Rechnung, Verträge werden mit Text, Zeitpunkt und Namen der Bestätigung gespeichert. Ergänzend brauchst du eine kurze Verfahrensdokumentation und solltest den Archiv-Export regelmäßig (z. B. monatlich) sichern. Kleinunternehmer nach § 19 UStG: Hinweis steht automatisch auf jeder Rechnung.</p>`}
+function invoiceSheet(contractId){
+  const X=cx();const c=contractId?(X.contracts||[]).find(x=>x.id==contractId):null;const clients=X.ov||S.coach.clients||[];
+  const today=new Date(),from=c&&c.start_date&&new Date(c.start_date)>today?new Date(c.start_date):new Date(today.getFullYear(),today.getMonth(),1);
+  const to=new Date(from);to.setMonth(to.getMonth()+1);to.setDate(to.getDate()-1);
+  const items=c?[{text:`${PKG[c.package]||c.package}${c.package!=="race"?` – Monat ${from.toLocaleDateString("de-DE",{month:"long",year:"numeric"})}`:""}`,qty:1,price:+c.price_month||0}].concat(c.fueling_addon?[{text:"Fueling-Add-on",qty:1,price:29}]:[]):[{text:"",qty:1,price:""}];
+  const row=(it,i)=>`<div class="grid2 invrow" style="grid-template-columns:1fr 60px 90px;gap:6px;margin-bottom:6px"><input name="t${i}" placeholder="Leistung" value="${esc(it.text)}"><input name="q${i}" type="number" step="1" value="${esc(it.qty)}"><input name="p${i}" type="number" step="0.01" inputmode="decimal" placeholder="€" value="${esc(it.price)}"></div>`;
+  openSheet(`<h2>Neue Rechnung</h2><form id="invform">
+    <label>Kunde</label><select name="client_id"><option value="">– ohne App-Konto –</option>${clients.map(x=>`<option value="${esc(x.id)}"${c&&c.client_id===x.id?" selected":""}>${esc(x.name)}</option>`).join("")}</select>
+    <label>Name auf der Rechnung</label><input name="buyer_name" required value="${esc(c?(c.confirmed_name||clientName(c.client_id)):"")}">
+    <label>Anschrift</label><textarea name="buyer_address" placeholder="Straße Nr.\nPLZ Ort">${esc(c&&c.billing_address||"")}</textarea>
+    <div class="grid2"><div><label>Leistung von</label><input name="service_from" type="date" value="${iso(from)}"></div><div><label>bis</label><input name="service_to" type="date" value="${iso(to)}"></div></div>
+    <label>Positionen (Text · Menge · Einzelpreis)</label><div id="invrows">${items.map(row).join("")}</div>
+    <button class="add" type="button" id="invadd">+ Position</button>
+    <div class="row between" style="margin-top:8px"><span>Summe</span><b class="num" id="invsum"></b></div>
+    <label>Rechnungsdatum</label><input name="issue_date" type="date" value="${iso(today)}" max="${iso(today)}">
+    <div class="btns"><button class="btn gold" type="submit">Rechnung ausstellen</button></div>
+    <p class="tag">Nach dem Ausstellen ist die Rechnung fest (GoBD). Fehler korrigierst du per Storno und neuer Rechnung.</p></form>`,el=>{
+    const f=el.querySelector("#invform");let n=items.length;
+    const collect=()=>{const out=[];for(let i=0;i<n;i++){const t=(f.elements["t"+i]||{}).value,q=+(f.elements["q"+i]||{}).value||0,p=+String((f.elements["p"+i]||{}).value||"").replace(",",".")||0;if(t&&t.trim()&&q&&p)out.push({text:t.trim(),qty:q,price:Math.round(p*100)/100})}return out};
+    const upd=()=>{el.querySelector("#invsum").textContent=euro(collect().reduce((a,x)=>a+x.qty*x.price,0))};upd();f.oninput=upd;
+    el.querySelector("#invadd").onclick=()=>{el.querySelector("#invrows").insertAdjacentHTML("beforeend",row({text:"",qty:1,price:""},n++))};
+    f.elements.client_id.onchange=()=>{if(!f.elements.buyer_name.value){const o=clients.find(x=>x.id===f.elements.client_id.value);if(o)f.elements.buyer_name.value=o.name}};
+    f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f);const it=collect();if(!it.length){toast("Bitte mindestens eine Position mit Preis");return}
+      const v={client_id:fd.get("client_id"),contract_id:c?c.id:"",buyer_name:String(fd.get("buyer_name")).trim(),buyer_address:String(fd.get("buyer_address")||"").trim(),
+        service_from:fd.get("service_from"),service_to:fd.get("service_to"),issue_date:fd.get("issue_date"),items:it};
+      if(!confirm(`Rechnung über ${euro(it.reduce((a,x)=>a+x.qty*x.price,0))} an ${v.buyer_name} ausstellen? Danach ist sie unveränderbar.`))return;
+      try{const r=await window.triCoach.invoiceCreate(v);toast("Rechnung "+r.number+" ausgestellt");closeSheet();X.yr=+String(v.issue_date).slice(0,4)||X.yr;X.inv=undefined;X.tab="rechnungen";S.view="coach";render();
+        window.triCoach.invoices(X.yr).then(l=>{X.inv=l;reCoach();const i=l.find(x=>x.id===r.id);if(i)invoiceView(i)})}
+      catch(err){toast(err&&err.message&&/Steuernummer|Anschrift/.test(err.message)?"Erst Rechnungsdaten (Name, Anschrift, Steuernummer) speichern":"Ging nicht, bitte nochmal")}}})}
+function invoiceHtml(i){const s=i.seller||{},items=i.items||[];
+  return`<div class="inv"><div style="display:flex;justify-content:space-between;gap:20px"><div style="font-size:.8rem">${esc(s.name||"")}<br>${esc(s.address||"").replace(/\n/g,"<br>")}${s.email?"<br>"+esc(s.email):""}</div><div style="text-align:right;font-size:.8rem">Steuernummer: ${esc(s.tax_no||"")}</div></div>
+    <div style="margin:28px 0 20px"><b>${esc(i.buyer_name)}</b><br>${esc(i.buyer_address||"").replace(/\n/g,"<br>")}</div>
+    <h2 style="margin:0 0 4px">${i.cancels?"Stornorechnung":"Rechnung"} ${esc(i.number)}</h2>
+    <div style="font-size:.85rem">Rechnungsdatum: ${dDE(i.issue_date)}${i.service_from?` · Leistungszeitraum: ${dDE(i.service_from)}${i.service_to?" – "+dDE(i.service_to):""}`:" · Leistungsdatum = Rechnungsdatum"}</div>
+    ${i.cancels?`<div style="font-size:.85rem">Storniert die Rechnung ${esc((cx().inv||[]).concat(S.cinvoices||[]).find(x=>x.id===i.cancels)?.number||"#"+i.cancels)}</div>`:""}
+    <table style="width:100%;border-collapse:collapse;margin:18px 0;font-size:.9rem"><tr style="border-bottom:1px solid #999"><th style="text-align:left">Leistung</th><th style="text-align:right">Menge</th><th style="text-align:right">Einzelpreis</th><th style="text-align:right">Betrag</th></tr>
+    ${items.map(x=>`<tr style="border-bottom:1px solid #ddd"><td style="padding:6px 0">${esc(x.text)}</td><td style="text-align:right">${esc(x.qty)}</td><td style="text-align:right">${euro(x.price)}</td><td style="text-align:right">${euro(x.qty*x.price)}</td></tr>`).join("")}
+    <tr><td colspan="3" style="text-align:right;padding-top:8px"><b>Gesamtbetrag</b></td><td style="text-align:right;padding-top:8px"><b>${euro(i.total)}</b></td></tr></table>
+    <div style="font-size:.85rem">${esc(i.note||"")}</div>
+    ${i.cancels?"":`<div style="font-size:.85rem;margin-top:10px">${i.paid_at?`Bezahlt am ${dDE(i.paid_at)}.`:`Bitte überweise den Betrag innerhalb von 14 Tagen${s.iban?` auf ${esc(s.iban)}${s.bank?" ("+esc(s.bank)+")":""}`:""} mit dem Verwendungszweck ${esc(i.number)}, sofern nicht per Abo bezahlt.`}</div>`}</div>`}
+function invoiceView(i){
+  openSheet(`<div style="background:#fff;color:#111;border-radius:10px;padding:16px">${invoiceHtml(i)}</div><div class="btns"><button class="btn" type="button" id="invpr">Drucken / als PDF sichern</button></div>`,el=>{
+    el.querySelector("#invpr").onclick=()=>{let p=document.getElementById("printRoot");if(!p){p=document.createElement("div");p.id="printRoot";document.body.appendChild(p)}
+      p.innerHTML=invoiceHtml(i);const t=document.title;document.title="Rechnung "+i.number;window.print();setTimeout(()=>{document.title=t},500)}})}
+function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+function invoicesCsv(list){const q=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;const n=v=>String(Math.round((+v||0)*100)/100).replace(".",",");
+  const head=["Rechnungsnummer","Rechnungsdatum","Leistung von","Leistung bis","Kunde","Anschrift","Positionen","Betrag EUR","USt","bezahlt am","Zahlungsart","Storno von","storniert durch"];
+  const byId=new Map(list.map(i=>[i.id,i.number]));
+  return"\ufeff"+[head.join(";")].concat(list.slice().sort((a,b)=>a.number.localeCompare(b.number)).map(i=>[q(i.number),q(i.issue_date),q(i.service_from),q(i.service_to),q(i.buyer_name),q((i.buyer_address||"").replace(/\n/g,", ")),
+    q((i.items||[]).map(x=>`${x.qty}× ${x.text} à ${n(x.price)}`).join(" | ")),n(i.total),q("0 (§ 19 UStG)"),q(i.paid_at),q(i.pay_method),q(byId.get(i.cancels)||i.cancels||""),q(byId.get(i.cancelled_by)||i.cancelled_by||"")].join(";"))).join("\r\n")}
+async function archiveExport(){const t=window.triCoach;toast("Export wird erstellt …");
+  try{const[inv,ct,sg,sel]=await Promise.all([t.invoices(null),t.contracts(),t.signups2?t.signups2():t.signups(),t.seller()]);
+    const o={exported_at:new Date().toISOString(),hinweis:"Archiv ML Tri Coaching: Rechnungen, Verträge, Anmeldungen. Unverändert aufbewahren (10 Jahre).",seller:sel,invoices:inv,contracts:ct,signups:sg};
+    download(`ML-Tri-Archiv-${iso(new Date())}.json`,JSON.stringify(o,null,1),"application/json");
+    download(`Rechnungen-alle-${iso(new Date())}.csv`,invoicesCsv(inv),"text/csv")}catch(e){toast("Export fehlgeschlagen")}}
+
+// ---- Leistungstests ----
+const parseMS=s=>{const m=String(s||"").trim().match(/^(\d+):(\d{1,2})$/);return m?(+m[1]*60+ +m[2]):(+String(s).replace(",",".")||0)*60};
+const tfmtMS=sec=>`${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,"0")}`;
+const TESTS={
+  ftp20:{t:"FTP-Test 20 Minuten (Rad)",how:"15 min einfahren, 5 min hart (Vorermüdung), 10 min locker, dann 20 min so gleichmäßig und hart wie möglich. Am besten auf der Rolle.",in:[["avg","Ø-Leistung der 20 min (W)"]],
+    calc:v=>v.avg?{ftp:Math.round(v.avg*.95)}:null,show:r=>`FTP <b>${r.ftp} W</b>`},
+  ramp:{t:"Rampentest (Rad)",how:"Ab 100 W jede Minute +20 W bis zum Abbruch. Kürzer als der 20-min-Test, schätzt die FTP etwas ungenauer.",in:[["best","Beste 1-Minuten-Leistung (W)"]],
+    calc:v=>v.best?{ftp:Math.round(v.best*.75)}:null,show:r=>`FTP <b>${r.ftp} W</b>`},
+  run30:{t:"Lauf-Schwellentest 30 Minuten",how:"15 min einlaufen, dann 30 min so schnell wie gleichmäßig möglich (allein, flach). Gewertet wird die Strecke der letzten 20 Minuten.",in:[["km","Strecke der letzten 20 min (km)"]],
+    calc:v=>v.km?{runThr:Math.round(v.km*3*10)/10,runEasy:Math.round(v.km*3*.8*10)/10}:null,show:r=>`Laufschwelle <b>${pace(r.runThr)}/km</b> (${r.runThr} km/h) · Grundtempo ${pace(r.runEasy)}/km`},
+  css:{t:"CSS-Test Schwimmen (400 m / 200 m)",how:"Gut einschwimmen, dann 400 m all-out, 5–10 min locker, dann 200 m all-out. Zeiten als Minuten:Sekunden eintragen.",in:[["t400","Zeit 400 m (z. B. 7:20)","text"],["t200","Zeit 200 m (z. B. 3:25)","text"]],
+    calc:v=>{const a=parseMS(v.t400),b=parseMS(v.t200);return a>b&&b>0?{css:tfmtMS((a-b)/2)}:null},show:r=>`CSS <b>${r.css} min/100 m</b>`}};
+function testSheet(){
+  const hist=(S.settings.tests||[]).slice().reverse().slice(0,8);
+  openSheet(`<h2>Leistungstest</h2><p class="tag">Test machen, Ergebnis eintragen, übernehmen. Zonen und Wattziele rechnen sich automatisch neu.</p>
+    <label>Test</label><select id="tsel">${Object.entries(TESTS).map(([k,x])=>`<option value="${k}">${x.t}</option>`).join("")}</select>
+    <div id="tbody"></div>
+    ${hist.length?`<h3 class="sectiontitle">Bisherige Tests</h3><div class="list">${hist.map(x=>`<div class="row between"><span class="num">${esc(fmtDate(parseIso(x.date)))}${parseIso(x.date).getFullYear()}</span><span>${esc((TESTS[x.type]||{}).t||x.type)}: <b>${esc(x.label)}</b></span></div>`).join("")}</div>`:""}`,el=>{
+    const sel=el.querySelector("#tsel"),body=el.querySelector("#tbody");
+    const draw=()=>{const T=TESTS[sel.value];
+      body.innerHTML=`<p style="font-size:.9rem">${T.how}</p>${T.in.map(([k,l,ty])=>`<label>${l}</label><input data-tin="${k}" ${ty==="text"?'inputmode="numeric"':'type="number" inputmode="decimal" step="0.01"'}>`).join("")}
+        <div class="card" style="margin-top:10px" id="tres"><span class="tag">Ergebnis erscheint nach der Eingabe.</span></div>
+        <div class="btns"><button class="btn" type="button" id="tapply" disabled>Übernehmen</button>${sel.value==="ftp20"||sel.value==="run30"||sel.value==="css"?`<button class="btn ghost" type="button" id="twk">Als Workout speichern</button>`:""}</div>`;
+      let res=null;const v={};
+      body.querySelectorAll("[data-tin]").forEach(i=>i.oninput=()=>{body.querySelectorAll("[data-tin]").forEach(x=>v[x.dataset.tin]=x.type==="number"?+x.value:x.value);res=T.calc(v);
+        body.querySelector("#tres").innerHTML=res?T.show(res):`<span class="tag">Ergebnis erscheint nach der Eingabe.</span>`;body.querySelector("#tapply").disabled=!res});
+      body.querySelector("#tapply").onclick=()=>{if(!res)return;const n=clone(S.settings),today=iso(new Date());
+        if(res.ftp){n.ftpHistory=(n.ftpHistory||[]).filter(x=>x.date!==today);n.ftpHistory.push({date:today,ftp:res.ftp});n.ftp=res.ftp}
+        if(res.runThr){n.runThr=res.runThr;n.runEasy=res.runEasy}if(res.css)n.css=res.css;
+        n.tests=(n.tests||[]).concat([{date:today,type:sel.value,input:{...v},result:res,label:body.querySelector("#tres").textContent}]);
+        saveSettings(n);toast("Übernommen, Zonen sind aktualisiert");closeSheet()};
+      const wb=body.querySelector("#twk");if(wb)wb.onclick=()=>{saveWorkout(testWorkout(sel.value));toast("In deiner Bibliothek gespeichert")}};
+    sel.onchange=draw;draw()})}
+function testWorkout(k){const id="w"+uid(),s=S.settings;
+  if(k==="ftp20")return{id,name:"FTP-Test 20 min",sport:"bike",steps:[{kind:"step",type:"warmup",dur:900,lo:50,hi:65,note:"locker einfahren"},
+    {kind:"repeat",count:3,steps:[{kind:"step",type:"active",dur:60,lo:100,hi:110,note:"hohe Trittfrequenz"},{kind:"step",type:"rest",dur:60,lo:50,hi:55,note:""}]},
+    {kind:"step",type:"active",dur:300,lo:105,hi:115,note:"5 min hart"},{kind:"step",type:"rest",dur:600,lo:50,hi:60,note:"locker"},
+    {kind:"step",type:"active",dur:1200,lo:95,hi:110,note:"20 min TEST: so gleichmäßig und hart wie möglich. Ø-Leistung merken, FTP = 95 %"},
+    {kind:"step",type:"cooldown",dur:600,lo:40,hi:55,note:"ausfahren"}]};
+  if(k==="run30")return{id,name:"Lauf-Schwellentest 30 min",sport:"run",steps:[{kind:"step",type:"warmup",dur:900,lo:s.runEasy,hi:s.runEasy,note:"einlaufen, 3 kurze Steigerungen"},
+    {kind:"step",type:"active",dur:600,lo:s.runThr,hi:Math.round(s.runThr*1.03*10)/10,note:"Test Teil 1: gleichmäßig hart"},
+    {kind:"step",type:"active",dur:1200,lo:s.runThr,hi:Math.round(s.runThr*1.03*10)/10,note:"Test Teil 2: Strecke dieser 20 min merken"},
+    {kind:"step",type:"cooldown",dur:600,lo:s.runEasy*.9,hi:s.runEasy,note:"auslaufen"}]};
+  return{id,name:"CSS-Test 400/200",sport:"swim",steps:[{kind:"step",type:"warmup",dist:400,off:5,rest:30,note:"locker einschwimmen, gemischt"},
+    {kind:"repeat",count:4,steps:[{kind:"step",type:"active",dist:50,off:4,rest:20,note:"steigernd"}]},
+    {kind:"step",type:"active",dist:400,off:1,rest:300,note:"400 m TEST all-out, Zeit merken"},{kind:"step",type:"rest",dist:200,off:5,rest:30,note:"locker"},
+    {kind:"step",type:"active",dist:200,off:1,rest:60,note:"200 m TEST all-out, Zeit merken"},{kind:"step",type:"cooldown",dist:200,off:5,rest:0,note:"ausschwimmen"}]}}
+
+// ---- Klicks im Coach-Bereich und auf den Athleten-Karten ----
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]");if(!b)return;const a=b.dataset.cx,X=cx();
+  if(a==="tab"){X.tab=b.dataset.t;render();window.scrollTo(0,0)}
+  else if(a==="tests")testSheet();
+  else if(a==="gocoach"){S.view="coach";render();window.scrollTo(0,0)}
+  else if(a==="ci")checkinSheet(b.dataset.w);
+  else if(a==="ctopen"||a==="ctview")contractClientSheet(b.dataset.id,a==="ctview");
+  else if(a==="refshare"){const link=appBase()+"coaching.html?ref="+encodeURIComponent(S.cref.code);
+    shareText("ML Tri Coaching",`Ich trainiere mit ML Tri Coaching und bin begeistert. Hier kannst du dich anmelden:\n${link}`,"Link kopiert")}
+  else if(a==="push"){try{await window.triPush.enable();S.pushN=undefined;toast("Benachrichtigungen sind an");render()}catch(err){toast(err&&err.message==="denied"?"Nicht erlaubt. In den Geräte-Einstellungen freigeben.":"Ging nicht, bitte nochmal")}}
+  else if(a==="cireply"){const w=b.dataset.w,inp=document.querySelector(`[data-cireply="${w}"]`);const c={...S.checkins[w],reply:inp.value.trim()};S.checkins[w]=c;
+    try{await S.db.doc("checkin/"+w).set(c);toast("Antwort gespeichert")}catch(_){toast("Speichern fehlgeschlagen")}}
+  else if(a==="ctnew"){if(!X.seller)X.seller=await window.triCoach.seller().catch(()=>({}));if(!X.links)X.links=await window.triCoach.payLinks().catch(()=>({}));
+    if(!X.ov)X.ov=await window.triCoach.overview().catch(()=>null);contractSheet(b.dataset.client,b.dataset.signup)}
+  else if(a==="ctshow"){const c=(X.contracts||[]).find(x=>x.id==b.dataset.id);if(c)openSheet(`<h2>Vertrag ${esc(clientName(c.client_id))}</h2><div class="card" style="white-space:pre-wrap;font-size:.85rem">${esc(c.body)}</div>${c.billing_address?`<p class="tag">Rechnungsanschrift: ${esc(c.billing_address)}</p>`:""}`)}
+  else if(a==="invnew")invoiceSheet(b.dataset.ct);
+  else if(a==="invprint"){const l=b.dataset.src==="mine"?S.cinvoices:X.inv;const i=(l||[]).find(x=>x.id==b.dataset.id);if(i)invoiceView(i)}
+  else if(a==="invpaid"){const i=X.inv.find(x=>x.id==b.dataset.id);
+    openSheet(`<h2>Zahlung ${esc(i.number)}</h2><label>Bezahlt am</label><input id="pd" type="date" value="${i.paid_at||iso(new Date())}"><label>Zahlungsart</label><select id="pm">${["Überweisung","Stripe","PayPal","bar"].map(m=>`<option${m===i.pay_method?" selected":""}>${m}</option>`).join("")}</select>
+      <div class="btns"><button class="btn" type="button" id="pok">Speichern</button>${i.paid_at?`<button class="btn ghost" type="button" id="pno">Doch nicht bezahlt</button>`:""}</div>`,el=>{
+      const go=async(d,m)=>{try{await window.triCoach.invoicePaid(i.id,d,m);i.paid_at=d;i.pay_method=d?m:null;closeSheet();render()}catch(_){toast("Ging nicht, bitte nochmal")}};
+      el.querySelector("#pok").onclick=()=>go(el.querySelector("#pd").value,el.querySelector("#pm").value);const n=el.querySelector("#pno");if(n)n.onclick=()=>go(null,null)})}
+  else if(a==="invcancel"){const i=X.inv.find(x=>x.id==b.dataset.id);const r=prompt(`Rechnung ${i.number} stornieren? Es wird eine Storno-Rechnung mit neuer Nummer erstellt. Grund:`,"");if(r===null)return;
+    try{const s=await window.triCoach.invoiceCancel(i.id,r);toast("Storno "+s.number+" erstellt");X.inv=undefined;render()}catch(_){toast("Ging nicht, bitte nochmal")}}
+  else if(a==="csv")download(`Rechnungen-${X.yr}.csv`,invoicesCsv(X.inv||[]),"text/csv");
+  else if(a==="archive")archiveExport();
+});
+document.addEventListener("change",async e=>{const t=e.target;
+  if(t.id==="invyr"){cx().yr=+t.value;cx().inv=undefined;render()}
+  else if(t.dataset&&t.dataset.refrew){try{await window.triCoach.refReward(+t.dataset.refrew,t.checked);const x=S.coach.signups.find(y=>y.id==t.dataset.refrew);if(x)x.ref_reward=t.checked;toast("Gespeichert")}catch(_){toast("Ging nicht, bitte nochmal");t.checked=!t.checked}}
+  else if(t.dataset&&t.dataset.ctpaid){try{await window.triCoach.contractPaid(+t.dataset.ctpaid,t.checked);const c=(cx().contracts||[]).find(y=>y.id==t.dataset.ctpaid);if(c)c.paid=t.checked;toast("Gespeichert")}catch(_){toast("Ging nicht, bitte nochmal");t.checked=!t.checked}}});
+document.addEventListener("submit",async e=>{const f=e.target;
+  if(f.id==="sellform"){e.preventDefault();const fd=new FormData(f);const v={};["name","address","tax_no","email","iban","bank"].forEach(k=>v[k]=String(fd.get(k)||"").trim());
+    try{await window.triCoach.setSeller(v);cx().seller=v;toast("Rechnungsdaten gespeichert");render()}catch(_){toast("Ging nicht, bitte nochmal")}}
+  else if(f.id==="plform"){e.preventDefault();const fd=new FormData(f);const v={};LINKKEYS.forEach(([k])=>{const x=String(fd.get(k)||"").trim();if(x)v[k]=x});
+    try{await window.triCoach.setPayLinks(v);cx().links=v;toast("Zahlungs-Links gespeichert")}catch(_){toast("Ging nicht, bitte nochmal")}}});
+
+const _render=render;render=function(){_render();const gl=document.getElementById("goalline");if(gl)gl.textContent=S.settings.goal||"";if(S.view==="profile"){bindProfile();bindAccount();bindStart();bindCoachSlots()}if(S.view==="coach"){bindAccount();bindCoachSlots()}if(window.triCoach&&window.triCoach.info&&S.coach===undefined&&!actingAs()){S.coach=null;loadCoach()}ensureCoachNav();
   if(S.view==="workouts"){const q=document.getElementById("libq");if(q){q.oninput=()=>{S.lib.q=q.value;clearTimeout(q._t);q._t=setTimeout(()=>{const pos=q.selectionStart;render();const n=document.getElementById("libq");n.focus();n.setSelectionRange(pos,pos)},250)}}
     const so=document.getElementById("libsort");if(so)so.onchange=()=>{S.lib.sort=so.value;render()}}};
 render();connect();
