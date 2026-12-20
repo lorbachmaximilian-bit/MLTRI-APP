@@ -1,6 +1,6 @@
 # Morgen-Update: Tagesform & Trainingsbereitschaft
 
-Jeden Morgen bewertet der Coach (geplante Claude-Aufgabe, 5:47 bis 10:47 Uhr Berlin stündlich) die Tagesform
+Jeden Morgen bewertet der Coach (geplante Claude-Aufgabe, einmal täglich um 7:47 Uhr Berlin) die Tagesform
 und schlägt Anpassungen für heute/morgen vor. Kein Anthropic-API-Key nötig, läuft über das Claude-Abo.
 Den genauen Auftrag enthält `prompt.md`.
 

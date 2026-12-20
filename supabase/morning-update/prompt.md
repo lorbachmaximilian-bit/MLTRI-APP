@@ -22,7 +22,7 @@ select a.user_id, d.heute, d.minute,
 from ath a, d;
 ```
 Pro Athlet entscheiden:
-- **Neu schreiben**, wenn `morning` fehlt UND (`mcheck` vorhanden ODER `health_heute` hat restingHR/hrv/sleepSecs/sleepScore ODER (ist_coach und minute ≥ 525, also ab 8:45 Uhr)). Klienten ohne Check und ohne Garmin-Daten von heute bekommen kein Update.
+- **Neu schreiben**, wenn `morning` fehlt UND (`mcheck` vorhanden ODER `health_heute` hat restingHR/hrv/sleepSecs/sleepScore ODER ist_coach (die Aufgabe läuft seit 20.12.2026 nur noch einmal täglich um 7:47 Uhr)). Klienten ohne Check und ohne Garmin-Daten von heute bekommen kein Update.
 - **Überarbeiten** (rev + 1), wenn `morning` vorhanden ist UND `mcheck.ts` > `morning.ts` (Check kam nach dem Update) ODER `health_heute` jetzt hrv/sleepSecs/sleepScore hat, die im Update noch nicht berücksichtigt waren (`morning.basis` enthält sie nicht). Höchstens rev 3.
 - Sonst nichts tun. Gibt es für niemanden etwas zu tun: sofort fertig, keine Nachricht.
 

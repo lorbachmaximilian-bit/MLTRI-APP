@@ -838,7 +838,7 @@ function morningCard(){
   const day=mToday(),m=S.morning&&S.morning.get(day),c=S.mcheck&&S.mcheck.get(day);
   const ckBtn=c?`<button class="btn ghost sm" data-act="mcheck">Morgen-Check ✓ ändern</button>`:`<button class="btn sm" data-act="mcheck">Morgen-Check ausfüllen</button>`;
   if(!m)return`<div class="card mcard"><div class="mh"><div class="mamp grau">☀</div><div><b style="font-size:.92rem">Morgen-Update</b>
-    <div class="d">${c?"Danke für deinen Check. Dein Coach meldet sich bei der nächsten Morgenrunde (6:47 bis 10:47 Uhr, stündlich) mit Tagesform und Vorschlägen.":"Wie bist du heute drauf? Der Check dauert 20 Sekunden. Zusammen mit Ruhepuls, Schlaf und Belastung kommt dann dein Update mit Vorschlägen für heute."}</div></div></div>
+    <div class="d">${c?"Danke für deinen Check. Dein Coach meldet sich bei der Morgenrunde (gegen 7:47 Uhr) mit Tagesform und Vorschlägen.":"Wie bist du heute drauf? Der Check dauert 20 Sekunden. Zusammen mit Ruhepuls, Schlaf und Belastung kommt dann dein Update mit Vorschlägen für heute."}</div></div></div>
     <div style="margin-top:10px">${ckBtn}</div></div>`;
   const amp=AMPL[m.ampel]?m.ampel:"gelb",ap=(c&&c.applied)||{};
   const stale=c&&c.ts&&m.ts&&c.ts>m.ts;
@@ -1366,7 +1366,7 @@ function renderFeedback(){
   return h+"</div>"}
 // ---------- Coach-Feedback zu einzelnen Einheiten (Dokumente sessfb/<log-id>) ----------
 // Form: {logId,date,sport,title,msgs:[{from:"coach"|"me",text,questions?:[..],ts}]}. Claude schreibt die coach-Nachrichten
-// (geplante Aufgabe, stündlich), die App hängt Antworten des Athleten an.
+// (geplante Aufgabe, mehrmals täglich), die App hängt Antworten des Athleten an.
 function fbLast(d){const m=(d&&d.msgs)||[];return m[m.length-1]||{}}
 function fbShort(t){t=String(t||"").replace(/\s+/g," ").trim();return t.length>140?t.slice(0,137)+" …":t}
 function fbSeenMap(){try{return JSON.parse(localStorage.getItem("mltri_fbseen")||"{}")}catch(_){return{}}}
@@ -1386,7 +1386,7 @@ function fbPaneHtml(id){const d=S.sfb.get(id);const msgs=(d&&d.msgs)||[];
     ?`<div class="m c"><span class="who">Coach · ${fmtTs(m.ts)}</span>${esc(m.text||"")}${(m.questions||[]).length?`<ul>${m.questions.map(q=>`<li><b>${esc(q)}</b></li>`).join("")}</ul>`:""}</div>`
     :`<div class="m me"><span class="who">Du · ${fmtTs(m.ts)}</span>${esc(m.text||"")}</div>`).join("");
   const last=msgs[msgs.length-1];
-  return`<div class="cfb">${body}${last.from==="me"?`<div class="wait">Dein Coach antwortet bei der nächsten Runde (etwa stündlich).</div>`:""}</div>${fbInputHtml(fbOpenQ(id))}`}
+  return`<div class="cfb">${body}${last.from==="me"?`<div class="wait">Dein Coach antwortet bei der nächsten Runde (mehrmals täglich).</div>`:""}</div>${fbInputHtml(fbOpenQ(id))}`}
 function fbInputHtml(q){return`<div class="fbin"><textarea id="fbtext" rows="2" placeholder="${q?"Antwort auf die Fragen …":"Antworten oder etwas ergänzen …"}"></textarea><button class="btn" type="button" data-a="fbsend">Senden</button></div>`}
 let FBCTX=null; // {el,id,meta}: offenes Feedback-Fenster, wird bei neuen Daten neu gezeichnet
 function fbMount(el,id,meta){const box=el.querySelector('[data-pane="fb"]');if(!box)return;
@@ -3243,7 +3243,7 @@ const _render=render;render=function(){_render();const gl=document.getElementByI
 // ---------- Chat: Athlet ↔ Coach und Fragen an den KI-Coach ----------
 // Jede Nachricht ist ein eigenes Dokument im Konto des Athleten: chat/<id> = {id,thread:"coach"|"ki",from:"me"|"coach"|"ki",text,ts}
 // Gelesen: chatread/me = {coach:ts,ki:ts} (Athlet), chatread/coach = {ts} (Coach in der Athleten-Ansicht).
-// KI-Antworten schreibt die geplante Coach-Aufgabe (supabase/coach-chat/prompt.md), etwa stündlich von 7 bis 22 Uhr.
+// KI-Antworten schreibt die geplante Coach-Aufgabe (supabase/coach-chat/prompt.md), mehrmals täglich (7:36, 10:36, 13:36, 16:36, 19:36 Uhr).
 const CH={thread:null,inbox:undefined,view:null};
 S.chat=new Map();S.chatread={};
 const chatAll=()=>[...(S.chat||new Map()).values()].filter(m=>m&&m.text&&m.ts).sort((a,b)=>a.ts.localeCompare(b.ts));
@@ -3280,7 +3280,7 @@ function renderChat(){
   h+=`<div class="chat">${list.length?"":`<div class="empty" style="margin:6px 0">${intro}</div>`}${list.map(m=>{const mine=actingAs()?m.from==="coach":m.from==="me";
     return`<div class="msg ${mine?"u":"a"}${m.from==="ki"?" ki":""}"><span class="who">${chatWho(m)} · ${chatTime(m.ts)}</span>${esc(m.text)}</div>`}).join("")}
     ${chatSeenHtml(list,t)}
-    ${list.length&&list[list.length-1].from==="me"&&t==="ki"&&!actingAs()?`<div class="d" style="align-self:flex-start">Der KI-Coach antwortet bei der nächsten Runde (etwa stündlich, 7 bis 22 Uhr).</div>`:""}
+    ${list.length&&list[list.length-1].from==="me"&&t==="ki"&&!actingAs()?`<div class="d" style="align-self:flex-start">Der KI-Coach antwortet bei der nächsten Runde (mehrmals täglich).</div>`:""}
     ${list.length?`<div class="d" style="text-align:center;margin-top:4px">${intro}</div>`:""}</div>`;
   return h}
 function chatSeenHtml(list,t){if(t!=="coach"||!list.length)return"";const last=list[list.length-1],me=actingAs()?"coach":"me";if(last.from!==me)return"";

@@ -4,7 +4,7 @@ Claude schreibt zu jeder erledigten Einheit im Tagebuch ein kurzes Feedback, ste
 und antwortet, wenn der Athlet in der App zurückschreibt.
 
 ## Ablauf
-- Eine geplante Claude-Aufgabe läuft stündlich (7–22 Uhr Berlin) mit dem Supabase-Connector.
+- Eine geplante Claude-Aufgabe läuft mehrmals täglich (7:51, 10:51, 13:51, 16:51, 19:51 Uhr Berlin) mit dem Supabase-Connector.
   Den genauen Auftrag enthält `prompt.md`.
 - Sie liest neue Tagebuch-Einträge (`log/...`) und offene Antworten und schreibt per SQL-Upsert in `docs`.
 - Kein Anthropic-API-Key nötig, läuft über das Claude-Abo.
