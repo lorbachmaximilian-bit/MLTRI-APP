@@ -513,7 +513,7 @@ function btApply(){if(!R||!BT.mode)return;return R.erg?btSetPower(rideSendTarget
 // Was an den Trainer geht (ERG): 2 s vor Schrittende schon das nächste Ziel (der Trainer braucht ein paar Sekunden zum Umregeln, wichtig bei 30/15),
 // mal Ausgleichsfaktor R.k: misst der Trainer dauerhaft weniger als das Ziel, wird der gesendete Wert langsam angehoben (max. ±8 %), damit Ist = Ziel.
 function rideSendTarget(){if(!R)return 0;const s=R.steps[R.idx],nx=R.steps[R.idx+1];const left=s?(+s.dur||0)-R.stepT:0;
-  const base=nx&&left<=2?stepMid(nx)/100*S.settings.ftp*(1+R.off/100):rideTarget();return Math.max(0,Math.round(base*(R.k||1)))}
+  const base=nx&&left<=2?stepPct(nx,0)/100*S.settings.ftp*(1+R.off/100):rideTarget();return Math.max(0,Math.round(base*(R.k||1)))}
 // Zielwert nur senden, wenn er sich ändert. Früher ging derselbe Wert alle 10 s raus; manche Trainer starten dann ihre ERG-Regelung neu (Watt-Sprünge).
 // Gleicher Wert nur alle 60 s zur Sicherheit, und nur wenn der Trainer den letzten nicht sicher bestätigt hat.
 function btKeep(){if(!R||!BT.mode)return;if(R.erg){const w=rideSendTarget();if(BT.lastW==null||Math.abs(w-BT.lastW)>=3||((R.bad||0)>=8&&R.el%5===0)||(R.el%60===0&&!(BT.ack&&BT.ack.w===BT.lastW&&String(BT.ack.s).startsWith("✓"))))btApply()}
@@ -522,7 +522,9 @@ let R=null,RT=null,AC=null,WL=null;
 function beep(n,f){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f||880;o.connect(g);g.connect(AC.destination);
   const t=AC.currentTime+i*.22;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.16);o.start(t);o.stop(t+.18)}}catch(e){}
   try{navigator.vibrate&&navigator.vibrate(n>1?[120,80,120]:80)}catch(e){}}
-function rideTarget(){if(!R)return 0;const s=R.steps[R.idx];if(!s)return 0;return stepMid(s)/100*S.settings.ftp*(1+R.off/100)}
+// Rampen: Aufwärmen steigt von lo nach hi, Ausfahren fällt von hi nach lo (wie im Garmin/Zwift-Export). Alle anderen Schritte: Mitte des Bereichs.
+function stepPct(s,t){if(!s)return 0;const lo=+s.lo||0,hi=+s.hi||lo;if((s.type==="warmup"||s.type==="cooldown")&&hi!==lo&&+s.dur>0){const f=Math.max(0,Math.min(1,t/(+s.dur)));return s.type==="warmup"?lo+(hi-lo)*f:hi-(hi-lo)*f}return stepMid(s)}
+function rideTarget(){if(!R)return 0;const s=R.steps[R.idx];if(!s)return 0;return stepPct(s,R.stepT)/100*S.settings.ftp*(1+R.off/100)}
 function startRide(w,date,sessionId){
   R={erg:true,grade:0,lap:0,cfg:false,w,date:date||iso(new Date()),sessionId:sessionId||"",steps:flatten(w.steps).filter(s=>+s.dur>0),idx:0,stepT:0,el:0,run:false,off:0,smp:[],started:0};
   R.total=R.steps.reduce((a,s)=>a+(+s.dur||0),0);rwReset();closeSheet();drawRide();
@@ -609,7 +611,7 @@ function rideWarn(){const w=[];if(!R||!BT.mode)return "";
 function rideSet(sel,html){const el=document.querySelector(`#ride [data-live="${sel}"]`);if(el&&el._h!==html){el._h=html;el.innerHTML=html}}
 // Jede Sekunde nur die Werte tauschen, nicht die ganze Ansicht: so springt die Seite nicht nach oben und Tipper auf Knöpfe gehen nicht verloren.
 function rideLive(){if(!R||!document.getElementById("ride")||R.idx>=R.steps.length)return;const c=rideCtx();
-  rideSet("boxes",rideBoxes(c));{const left=(+c.s.dur||0)-R.stepT,nx=R.steps[R.idx+1];rideSet("cd",R.run&&left>0&&left<=5?`Wechsel in ${left} s${nx?" → "+Math.round(stepMid(nx)/100*S.settings.ftp*(1+R.off/100))+" W":""}`:"")}rideSet("stat",rideStat());rideSet("warn",rideWarn());if(rwOn())rideSet("gh",rwGhosts());
+  rideSet("boxes",rideBoxes(c));{const left=(+c.s.dur||0)-R.stepT,nx=R.steps[R.idx+1];rideSet("cd",R.run&&left>0&&left<=5?`Wechsel in ${left} s${nx?" → "+Math.round(stepPct(nx,0)/100*S.settings.ftp*(1+R.off/100))+" W":""}`:"")}rideSet("stat",rideStat());rideSet("warn",rideWarn());if(rwOn())rideSet("gh",rwGhosts());
   const mk=document.querySelector("#ride .rprog .mk");if(mk)mk.style.left=(R.total?Math.min(1,R.el/R.total)*100:0).toFixed(2)+"%"}
 function drawRide(finished){
   const root=document.getElementById("rideRoot");if(!R){root.innerHTML="";return}
@@ -627,7 +629,7 @@ function drawRide(finished){
     ${world?`<div class="rwslot" id="rwSlot"><div class="rhud" data-live="boxes">${boxes}</div></div>`:`<div class="rbig" data-live="boxes">${boxes}</div>`}
     <div class="rctl"><button class="btn ghost" data-r="minus">${R.erg?"−5 %":"− Steigung"}</button><button class="btn" data-r="play">${R.run?"Pause":(R.el?"Weiter":"Start")}</button><button class="btn ghost" data-r="skip">Skip ⏭</button><button class="btn ghost" data-r="plus">${R.erg?"+5 %":"+ Steigung"}</button></div>
     <div class="rstep"><div class="t">${TYPES[s.type]||""} · Schritt ${R.idx+1}/${R.steps.length}<span class="rcd5" data-live="cd"></span></div>${s.note?`<div class="n">${esc(s.note)}</div>`:""}
-      ${nx?`<div class="nx">Danach: ${TYPES[nx.type]||""} ${fmtSec(+nx.dur)} @ ${Math.round(stepMid(nx)/100*S.settings.ftp*(1+R.off/100))} W${nx.note?" · "+esc(nx.note):""}</div>`:""}</div>
+      ${nx?`<div class="nx">Danach: ${TYPES[nx.type]||""} ${fmtSec(+nx.dur)} @ ${(f=>{const a=Math.round(stepPct(nx,0)*f),b=Math.round(stepPct(nx,+nx.dur)*f);return a===b?a:a+" → "+b})(S.settings.ftp/100*(1+R.off/100))} W${nx.note?" · "+esc(nx.note):""}</div>`:""}</div>
     <div class="rprog">${profileSvg(R.w,true)}<div class="mk" style="left:${(prog*100).toFixed(2)}%"></div></div>
     ${rideAblauf()}
     ${world?rwBar():""}
