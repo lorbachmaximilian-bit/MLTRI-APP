@@ -296,6 +296,7 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
 .rhud .rbox span{color:rgba(255,255,255,.82);font-size:.62rem}.rhud .rbox b{font-size:1.7rem}.rhud .rbox.main b{font-size:2.3rem}.rhud .rbox.sm b{font-size:1.15rem}
 .rhud .rbox.ok b{color:#86e39f}.rhud .rbox.lo b{color:#ffd166}.rhud .rbox.hi b{color:#ff9a8a}
 @media (min-width:700px){.rhud{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.rhud .rbox b{font-size:2.1rem}.rhud .rbox.main b{font-size:2.9rem}.rhud .rbox.sm b{font-size:1.4rem}}
+.rcd5{float:right;font-weight:800;color:var(--danger)}.rabl{margin:8px 0}.rabl summary{cursor:pointer;padding:2px 0}.rabl .desc{margin:8px 0;font-size:.88rem;white-space:pre-wrap}
 .rwarn{background:var(--gold-soft);border-left:4px solid var(--gold);border-radius:10px;padding:8px 10px;font-size:.8rem;margin:0 0 8px}
 .rwbar{display:flex;gap:6px;margin-bottom:6px}.rwbar .btn{flex:1}.rwgh{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:.78rem;color:var(--ink-soft)}.rwgh .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 10px;font:inherit;font-size:.8rem;cursor:pointer;color:var(--ink)}
 .avrow{display:flex;align-items:center;gap:8px;margin:6px 0}.avrow b{width:96px;font-size:.78rem;flex:none}.avrow div{display:flex;flex-wrap:wrap;gap:5px}.sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}.sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface) inset}
@@ -532,7 +533,8 @@ function rideTick(){if(!R||!R.run)return;const s=R.steps[R.idx];R.el++;R.stepT++
   if(R.erg&&BT.mode&&live&&R.stepT>10){const tg=rideTarget(),p=btAvg(3);if(tg>0&&p>0&&Math.abs(p-tg)/tg>.12)R.bad=(R.bad||0)+1;else R.bad=Math.max(0,(R.bad||0)-2);
     if(tg>0&&p>0&&(+s.dur||0)>=20&&(+s.dur||0)-R.stepT>2&&Math.abs(p-tg)/tg<.2)R.k=Math.max(.92,Math.min(1.08,(R.k||1)+.004*(tg-p)/tg*10))}else if(!R.erg)R.bad=0;
   R.smp.push({p:live?Math.round(btAvg(1.2)):0,c:live?BT.c:0,v:live?(BT.v||0):0,h:BT.h||0,a:s&&s.type==="active"?1:0,d:Math.round(rwDist())});
-  const left=(+s.dur||0)-R.stepT;if(left>0&&left<=3)beep(1,660);
+  // Akustischer Countdown: 5 kurze Töne vor jedem Wechsel (5, 4, 3, 2, 1), beim Wechsel selbst ein Doppelton.
+  const left=(+s.dur||0)-R.stepT;if(left>0&&left<=5&&R.idx<R.steps.length)beep(1,left<=2?780:660);
   if(left<=0){R.idx++;R.stepT=0;if(R.idx>=R.steps.length){R.run=false;beep(3,990);drawRide(true);return}R.lap=R.smp.length;beep(2,990);btApply();drawRide();return}
   rideLive()}
 function mmss(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return (h?h+":"+pad(m):m)+":"+pad(x)}
@@ -589,6 +591,9 @@ function rideBoxes(c){return rideFieldIds().map(k=>rideField(k,c)).filter(Boolea
 function rideCfg(){const on=rideFieldIds();return `<div class="card rcfg"><div class="t">Anzeige wählen <span>(Reihenfolge = Antippen-Reihenfolge)</span></div><div class="chips">${RIDE_FIELDS.map(([k,l])=>`<button class="chip${on.includes(k)?" on":""}" data-rf="${k}">${on.includes(k)?(on.indexOf(k)+1)+". ":""}${esc(l)}</button>`).join("")}</div><div class="btns"><button class="btn ghost sm" data-r="fdef">Standard</button><button class="btn sm" data-r="fields">Fertig</button></div></div>`}
 function rideCtx(){const s=R.steps[Math.min(R.idx,R.steps.length-1)],tg=Math.round(rideTarget()),live=Date.now()-BT.t<4000;const p3=live?Math.round(btAvg(3)):0;
   const cl=!tg||!p3?"":Math.abs(p3-tg)<=tg*.05?"ok":p3<tg?"lo":"hi";const cad=Math.round(R.run?avgLast(3,"c"):(live?BT.c:0));return {tg,p3,cl,cad,s}}
+// Beschreibung + Schritte wie im Kalender (aufklappbar, Zustand bleibt beim Neuzeichnen erhalten)
+function rideAblauf(){const ss=R.sessionId?(dayDoc(R.date).sessions||[]).find(x=>x.id===R.sessionId):null;const d=[ss&&ss.desc,R.w.desc].filter(Boolean);
+  return `<details class="card rabl" data-r="abl"${R.abl?" open":""}><summary><b>Beschreibung &amp; Schritte</b></summary>${d.map(x=>`<div class="desc">${esc(x)}</div>`).join("")}${stepListHtml(R.w)}</details>`}
 function rideStat(){let t=BT.status||"Trainer einschalten, dann verbinden. Eine Garmin-Uhr darf parallel aufzeichnen, aber den Trainer nicht steuern.";
   if(BT.mode&&BT.ack)t+=" · "+(typeof BT.ack.w==="number"?"ERG "+BT.ack.w+" W":BT.ack.w)+" "+BT.ack.s;
   if(BT.mode&&R&&R.erg&&R.k&&Math.abs(R.k-1)>=.01)t+=` · Ausgleich ${R.k>1?"+":""}${Math.round((R.k-1)*100)} %`;
@@ -604,7 +609,7 @@ function rideWarn(){const w=[];if(!R||!BT.mode)return "";
 function rideSet(sel,html){const el=document.querySelector(`#ride [data-live="${sel}"]`);if(el&&el._h!==html){el._h=html;el.innerHTML=html}}
 // Jede Sekunde nur die Werte tauschen, nicht die ganze Ansicht: so springt die Seite nicht nach oben und Tipper auf Knöpfe gehen nicht verloren.
 function rideLive(){if(!R||!document.getElementById("ride")||R.idx>=R.steps.length)return;const c=rideCtx();
-  rideSet("boxes",rideBoxes(c));rideSet("stat",rideStat());rideSet("warn",rideWarn());if(rwOn())rideSet("gh",rwGhosts());
+  rideSet("boxes",rideBoxes(c));{const left=(+c.s.dur||0)-R.stepT,nx=R.steps[R.idx+1];rideSet("cd",R.run&&left>0&&left<=5?`Wechsel in ${left} s${nx?" → "+Math.round(stepMid(nx)/100*S.settings.ftp*(1+R.off/100))+" W":""}`:"")}rideSet("stat",rideStat());rideSet("warn",rideWarn());if(rwOn())rideSet("gh",rwGhosts());
   const mk=document.querySelector("#ride .rprog .mk");if(mk)mk.style.left=(R.total?Math.min(1,R.el/R.total)*100:0).toFixed(2)+"%"}
 function drawRide(finished){
   const root=document.getElementById("rideRoot");if(!R){root.innerHTML="";return}
@@ -621,9 +626,10 @@ function drawRide(finished){
     ${R.cfg?rideCfg():""}
     ${world?`<div class="rwslot" id="rwSlot"><div class="rhud" data-live="boxes">${boxes}</div></div>`:`<div class="rbig" data-live="boxes">${boxes}</div>`}
     <div class="rctl"><button class="btn ghost" data-r="minus">${R.erg?"−5 %":"− Steigung"}</button><button class="btn" data-r="play">${R.run?"Pause":(R.el?"Weiter":"Start")}</button><button class="btn ghost" data-r="skip">Skip ⏭</button><button class="btn ghost" data-r="plus">${R.erg?"+5 %":"+ Steigung"}</button></div>
-    <div class="rstep"><div class="t">${TYPES[s.type]||""} · Schritt ${R.idx+1}/${R.steps.length}</div>${s.note?`<div class="n">${esc(s.note)}</div>`:""}
+    <div class="rstep"><div class="t">${TYPES[s.type]||""} · Schritt ${R.idx+1}/${R.steps.length}<span class="rcd5" data-live="cd"></span></div>${s.note?`<div class="n">${esc(s.note)}</div>`:""}
       ${nx?`<div class="nx">Danach: ${TYPES[nx.type]||""} ${fmtSec(+nx.dur)} @ ${Math.round(stepMid(nx)/100*S.settings.ftp*(1+R.off/100))} W${nx.note?" · "+esc(nx.note):""}</div>`:""}</div>
     <div class="rprog">${profileSvg(R.w,true)}<div class="mk" style="left:${(prog*100).toFixed(2)}%"></div></div>
+    ${rideAblauf()}
     ${world?rwBar():""}
     <div class="btns"><button class="btn danger sm" data-r="end">${R.el?"Beenden + speichern":"Abbrechen"}</button></div>`}
   </div>`;
@@ -638,6 +644,7 @@ function drawRide(finished){
   on("plus",()=>{if(R.erg)R.off=Math.min(20,R.off+5);else R.grade=Math.min(15,R.grade+1);btApply();drawRide()});
   on("erg",()=>{R.erg=!R.erg;btApply();drawRide()});
   on("fields",()=>{R.cfg=!R.cfg;drawRide()});
+  {const ab=root.querySelector('[data-r="abl"]');if(ab)ab.ontoggle=()=>{R.abl=ab.open}}
   on("world",()=>{saveSettings({...S.settings,rideWorld:!rwOn()});drawRide()});rwBind(root,on);
   root.querySelectorAll("[data-rf]").forEach(b=>b.onclick=()=>{const k=b.dataset.rf;let f=rideFieldIds().slice();f=f.includes(k)?f.filter(x=>x!==k):[...f,k];saveSettings({...S.settings,rideFields:f});drawRide()});
   on("fdef",()=>{saveSettings({...S.settings,rideFields:RIDE_DEF.slice()});drawRide()});
