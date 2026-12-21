@@ -296,6 +296,7 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
 .rhud .rbox span{color:rgba(255,255,255,.82);font-size:.62rem}.rhud .rbox b{font-size:1.7rem}.rhud .rbox.main b{font-size:2.3rem}.rhud .rbox.sm b{font-size:1.15rem}
 .rhud .rbox.ok b{color:#86e39f}.rhud .rbox.lo b{color:#ffd166}.rhud .rbox.hi b{color:#ff9a8a}
 @media (min-width:700px){.rhud{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.rhud .rbox b{font-size:2.1rem}.rhud .rbox.main b{font-size:2.9rem}.rhud .rbox.sm b{font-size:1.4rem}}
+.rcd5{float:right;font-weight:800;color:var(--danger)}.rabl{margin:8px 0}.rabl summary{cursor:pointer;padding:2px 0}.rabl .desc{margin:8px 0;font-size:.88rem;white-space:pre-wrap}
 .rwarn{background:var(--gold-soft);border-left:4px solid var(--gold);border-radius:10px;padding:8px 10px;font-size:.8rem;margin:0 0 8px}
 .rwbar{display:flex;gap:6px;margin-bottom:6px}.rwbar .btn{flex:1}.rwgh{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:.78rem;color:var(--ink-soft)}.rwgh .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 10px;font:inherit;font-size:.8rem;cursor:pointer;color:var(--ink)}
 .avrow{display:flex;align-items:center;gap:8px;margin:6px 0}.avrow b{width:96px;font-size:.78rem;flex:none}.avrow div{display:flex;flex-wrap:wrap;gap:5px}.sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}.sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface) inset}
@@ -444,7 +445,7 @@ function btWhy(){const ua=navigator.userAgent||"",ios=/iPad|iPhone|iPod/.test(ua
   if(ios)return "Auf iPad/iPhone kann kein Browser (Safari, Chrome, Home-Bildschirm-App) per Bluetooth mit dem Trainer reden – Apple sperrt das. Lösung: die kostenlose App <b>Bluefy</b> aus dem App Store installieren und dort die Trainings-App öffnen, dann klappt „Trainer verbinden“ (ERG-Steuerung, Watt, Kadenz, Puls). Ohne Bluefy läuft der geführte Modus trotzdem: Timer, Zielwatt und Signalton – den ERG-Wert stellst du dann in der Tacx-App von Hand ein.";
   if(/Firefox/.test(ua))return "Firefox kann kein Bluetooth. Öffne die App in Chrome (Android, Windows, Mac), dann kannst du den Trainer direkt verbinden. Der geführte Modus läuft trotzdem: Timer, Zielwatt und Signalton – den ERG-Wert stellst du von Hand ein.";
   return "Dieser Browser erlaubt keinen Bluetooth-Zugriff. Mit Chrome (Android, Windows, Mac) oder Bluefy (iPad/iPhone) kannst du den Trainer direkt verbinden. Der geführte Modus läuft trotzdem: Timer, Zielwatt und Signalton – den ERG-Wert stellst du von Hand ein."}
-function btQ(fn){BT.q=BT.q.then(()=>Promise.race([Promise.resolve().then(fn),new Promise(r=>setTimeout(r,1500))])).catch(e=>{console.warn(e)});return BT.q}
+function btQ(fn){BT.q=BT.q.then(()=>Promise.race([Promise.resolve().then(fn),new Promise(r=>setTimeout(r,2500))])).catch(e=>{console.warn(e)});return BT.q}
 function parseIBD(dv){const f=dv.getUint16(0,true);let i=2;if(!(f&1)){BT.v=dv.getUint16(2,true)/100;i+=2}if(f&2)i+=2;if(f&4){BT.c=dv.getUint16(i,true)/2;i+=2}if(f&8)i+=2;if(f&16)i+=3;if(f&32)i+=2;
   if(f&64){BT.p=dv.getInt16(i,true);i+=2;BT.t=Date.now();btPush()}if(f&128)i+=2;if(f&256)i+=5;if(f&512&&i<dv.byteLength&&!BT.hrDev){BT.h=dv.getUint8(i)}BT.t=Date.now()}
 function parseFEC(dv){const b=new Uint8Array(dv.buffer);if(b.length<12||b[0]!==0xA4)return;if(b[4]===0x10){BT.v=(b[8]|(b[9]<<8))*0.0036;BT.t=Date.now()}if(b[4]===0x19){BT.c=b[6];BT.p=b[9]|((b[10]&0x0F)<<8);BT.lim=b[11]&3;BT.t=Date.now();btPush()}}
@@ -458,9 +459,10 @@ async function btFTMS(g){
   let gotData=false;
   try{const d=await sv.getCharacteristic(FTMS_IBD);await d.startNotifications();d.addEventListener("characteristicvaluechanged",e=>parseIBD(e.target.value));gotData=true}catch(e){console.warn("ibd",e)}
   const cp=await btStep("FTMS-Steuerung",()=>sv.getCharacteristic(FTMS_CP));
-  try{await cp.startNotifications();cp.addEventListener("characteristicvaluechanged",()=>{})}catch(e){console.warn("cp notify",e)}
+  try{await cp.startNotifications();cp.addEventListener("characteristicvaluechanged",e=>btCpInd(e.target.value))}catch(e){console.warn("cp notify",e)}
   try{const st=await sv.getCharacteristic(U(0x2ADA));await st.startNotifications();st.addEventListener("characteristicvaluechanged",e=>btFtmsStatus(e.target.value))}catch(e){console.warn("ftms status",e)}
-  BT.cp=cp;BT.mode="ftms";await btQ(()=>btW(cp,new Uint8Array([0x00])));await btQ(()=>btW(cp,new Uint8Array([0x07])));
+  BT.cp=cp;BT.mode="ftms";BT.g=g;BT.fecTried=false;
+  const rc=await btCp(cp,new Uint8Array([0x00]),0x00).catch(()=>0);BT.ctl=rc;await btCp(cp,new Uint8Array([0x07]),0x07).catch(()=>0);
   return gotData}
 async function btFEC(g){
   const sv=await btStep("Tacx-Dienst",()=>g.getPrimaryService(FEC_SVC));
@@ -487,23 +489,34 @@ async function btHR(){
   const ch=await btStep("Puls-Wert",()=>sv.getCharacteristic(HR_MEAS));await btStep("Puls starten",()=>ch.startNotifications());
   ch.addEventListener("characteristicvaluechanged",e=>{const v=e.target.value;BT.h=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1)});BT.hrDev=dev;
   dev.addEventListener("gattserverdisconnected",()=>{BT.hrDev=null;BT.h=0;drawRide()});drawRide()}
+// FTMS-Antworten: der Trainer bestätigt jeden Steuerbefehl mit [0x80, Befehl, Ergebnis]. Nur Ergebnis 1 heißt: Zielwert wirklich übernommen.
+const FTMS_RES={2:"nicht unterstützt",3:"ungültiger Wert",4:"fehlgeschlagen",5:"keine Steuerberechtigung"};
+function btCpInd(dv){if(!dv||dv.byteLength<3||dv.getUint8(0)!==0x80)return;const op=dv.getUint8(1),r=dv.getUint8(2);const f=BT.cpWait&&BT.cpWait[op];if(f){delete BT.cpWait[op];f(r)}}
+function btCp(cp,bytes,op){BT.cpWait=BT.cpWait||{};const ans=new Promise(res=>{BT.cpWait[op]=res;setTimeout(()=>{if(BT.cpWait[op]===res){delete BT.cpWait[op];res(0)}},2000)});
+  const wp=Promise.resolve().then(()=>btW(cp,bytes));return Promise.race([ans,wp.then(()=>ans)])}
+function btCpFail(r){if(r===5){BT.lost=true;if(!BT.retry||Date.now()-BT.retry>5000){BT.retry=Date.now();setTimeout(()=>btApply(),300)}}
+  if((r===2||r===4)&&!BT.fecTried&&BT.g){BT.fecTried=true;btFEC(BT.g).then(()=>{BT.status=(BT.dev&&BT.dev.name||"Trainer")+" verbunden (Tacx FE-C, FTMS-Steuerung abgelehnt)";btApply();drawRide()}).catch(e=>console.warn("fec fallback",e))}}
 function btAck(w,p){BT.ack={w,s:"…"};const done=s=>{if(BT.ack&&BT.ack.w===w){BT.ack.s=s;if(R)rideLive()}};
-  const to=setTimeout(()=>done("?"),1500);return Promise.resolve(p).then(()=>{clearTimeout(to);done("✓")},e=>{clearTimeout(to);done("✗ "+btErr(e))})}
+  const to=setTimeout(()=>done("?"),2500);return Promise.resolve(p).then(v=>{clearTimeout(to);if(typeof v==="number"&&v!==1){done(v===0?"? (keine Antwort)":"✗ "+(FTMS_RES[v]||"Code "+v));if(v)btCpFail(v)}else done(typeof v==="number"?"✓ angenommen":"✓")},e=>{clearTimeout(to);done("✗ "+btErr(e))})}
 async function btFecWrite(ch,d){try{return await btW(ch,d)}catch(e){if(ch.writeValueWithoutResponse)return ch.writeValueWithoutResponse(d);throw e}}
-function btCtl(cp){if(BT.lost){BT.lost=false;btQ(()=>btW(cp,new Uint8Array([0x00])))}}
+function btCtl(cp){if(BT.lost){BT.lost=false;btQ(()=>btCp(cp,new Uint8Array([0x00]),0x00).then(r=>{BT.ctl=r}))}}
 function btSetPower(w){w=Math.max(0,Math.round(w));BT.lastW=w;BT.lastG=null;BT.lastSet=Date.now();
-  if(BT.mode==="ftms"&&BT.cp){btCtl(BT.cp);const b=new DataView(new ArrayBuffer(3));b.setUint8(0,0x05);b.setInt16(1,w,true);const cp=BT.cp;return btQ(()=>btAck(w,btW(cp,b.buffer)))}
+  if(BT.mode==="ftms"&&BT.cp){btCtl(BT.cp);const b=new DataView(new ArrayBuffer(3));b.setUint8(0,0x05);b.setInt16(1,w,true);const cp=BT.cp;return btQ(()=>btAck(w,btCp(cp,b.buffer,0x05)))}
   if(BT.mode==="fec"&&BT.fec){const q=w*4;const m=[0xA4,0x09,0x4F,0x05,0x31,0xFF,0xFF,0xFF,0xFF,0xFF,q&0xFF,(q>>8)&0xFF];let c=0;m.forEach(x=>c^=x);m.push(c);
     const ch=BT.fec;return btQ(()=>btAck(w,btFecWrite(ch,new Uint8Array(m))))}}
 function btSetGrade(g){g=Math.max(-10,Math.min(20,g));BT.lastG=g;BT.lastW=null;BT.lastSet=Date.now();
   if(BT.mode==="ftms"&&BT.cp){btCtl(BT.cp);const b=new DataView(new ArrayBuffer(7));b.setUint8(0,0x11);b.setInt16(1,0,true);b.setInt16(3,Math.round(g*100),true);b.setUint8(5,40);b.setUint8(6,51);const cp=BT.cp;
-    return btQ(()=>btAck("Steigung "+g+" %",btW(cp,b.buffer)))}
+    return btQ(()=>btAck("Steigung "+g+" %",btCp(cp,b.buffer,0x11)))}
   if(BT.mode==="fec"&&BT.fec){const r=Math.round((g+200)*100);const m=[0xA4,0x09,0x4F,0x05,0x33,0xFF,0xFF,0xFF,0xFF,r&0xFF,(r>>8)&0xFF,80];let c=0;m.forEach(x=>c^=x);m.push(c);
     const ch=BT.fec;return btQ(()=>btAck("Steigung "+g+" %",btFecWrite(ch,new Uint8Array(m))))}}
-function btApply(){if(!R||!BT.mode)return;return R.erg?btSetPower(rideTarget()):btSetGrade(R.grade)}
+function btApply(){if(!R||!BT.mode)return;return R.erg?btSetPower(rideSendTarget()):btSetGrade(R.grade)}
+// Was an den Trainer geht (ERG): 2 s vor Schrittende schon das nächste Ziel (der Trainer braucht ein paar Sekunden zum Umregeln, wichtig bei 30/15),
+// mal Ausgleichsfaktor R.k: misst der Trainer dauerhaft weniger als das Ziel, wird der gesendete Wert langsam angehoben (max. ±8 %), damit Ist = Ziel.
+function rideSendTarget(){if(!R)return 0;const s=R.steps[R.idx],nx=R.steps[R.idx+1];const left=s?(+s.dur||0)-R.stepT:0;
+  const base=nx&&left<=2?stepMid(nx)/100*S.settings.ftp*(1+R.off/100):rideTarget();return Math.max(0,Math.round(base*(R.k||1)))}
 // Zielwert nur senden, wenn er sich ändert. Früher ging derselbe Wert alle 10 s raus; manche Trainer starten dann ihre ERG-Regelung neu (Watt-Sprünge).
 // Gleicher Wert nur alle 60 s zur Sicherheit, und nur wenn der Trainer den letzten nicht sicher bestätigt hat.
-function btKeep(){if(!R||!BT.mode)return;if(R.erg){const w=Math.max(0,Math.round(rideTarget()));if(w!==BT.lastW||(R.el%60===0&&!(BT.ack&&BT.ack.w===w&&BT.ack.s==="✓")))btApply()}
+function btKeep(){if(!R||!BT.mode)return;if(R.erg){const w=rideSendTarget();if(BT.lastW==null||Math.abs(w-BT.lastW)>=3||((R.bad||0)>=8&&R.el%5===0)||(R.el%60===0&&!(BT.ack&&BT.ack.w===BT.lastW&&String(BT.ack.s).startsWith("✓"))))btApply()}
   else if(R.grade!==BT.lastG)btApply()}
 let R=null,RT=null,AC=null,WL=null;
 function beep(n,f){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f||880;o.connect(g);g.connect(AC.destination);
@@ -515,8 +528,13 @@ function startRide(w,date,sessionId){
   R.total=R.steps.reduce((a,s)=>a+(+s.dur||0),0);rwReset();closeSheet();drawRide();
   try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>WL=l).catch(()=>{})}catch(e){}}
 function rideTick(){if(!R||!R.run)return;const s=R.steps[R.idx];R.el++;R.stepT++;btKeep();
-  const live=Date.now()-BT.t<4000;R.smp.push({p:live?Math.round(btAvg(1.2)):0,c:live?BT.c:0,v:live?(BT.v||0):0,h:BT.h||0,a:s&&s.type==="active"?1:0,d:Math.round(rwDist())});
-  const left=(+s.dur||0)-R.stepT;if(left>0&&left<=3)beep(1,660);
+  const live=Date.now()-BT.t<4000;
+  // ERG-Kontrolle: liegen die Watt nach der Anlaufzeit eines Schritts dauerhaft >12 % neben dem Ziel, regelt der Trainer nicht. Dann Hinweis + Zielwert alle 5 s neu senden.
+  if(R.erg&&BT.mode&&live&&R.stepT>10){const tg=rideTarget(),p=btAvg(3);if(tg>0&&p>0&&Math.abs(p-tg)/tg>.12)R.bad=(R.bad||0)+1;else R.bad=Math.max(0,(R.bad||0)-2);
+    if(tg>0&&p>0&&(+s.dur||0)>=20&&(+s.dur||0)-R.stepT>2&&Math.abs(p-tg)/tg<.2)R.k=Math.max(.92,Math.min(1.08,(R.k||1)+.004*(tg-p)/tg*10))}else if(!R.erg)R.bad=0;
+  R.smp.push({p:live?Math.round(btAvg(1.2)):0,c:live?BT.c:0,v:live?(BT.v||0):0,h:BT.h||0,a:s&&s.type==="active"?1:0,d:Math.round(rwDist())});
+  // Akustischer Countdown: 5 kurze Töne vor jedem Wechsel (5, 4, 3, 2, 1), beim Wechsel selbst ein Doppelton.
+  const left=(+s.dur||0)-R.stepT;if(left>0&&left<=5&&R.idx<R.steps.length)beep(1,left<=2?780:660);
   if(left<=0){R.idx++;R.stepT=0;if(R.idx>=R.steps.length){R.run=false;beep(3,990);drawRide(true);return}R.lap=R.smp.length;beep(2,990);btApply();drawRide();return}
   rideLive()}
 function mmss(sec){sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return (h?h+":"+pad(m):m)+":"+pad(x)}
@@ -573,10 +591,16 @@ function rideBoxes(c){return rideFieldIds().map(k=>rideField(k,c)).filter(Boolea
 function rideCfg(){const on=rideFieldIds();return `<div class="card rcfg"><div class="t">Anzeige wählen <span>(Reihenfolge = Antippen-Reihenfolge)</span></div><div class="chips">${RIDE_FIELDS.map(([k,l])=>`<button class="chip${on.includes(k)?" on":""}" data-rf="${k}">${on.includes(k)?(on.indexOf(k)+1)+". ":""}${esc(l)}</button>`).join("")}</div><div class="btns"><button class="btn ghost sm" data-r="fdef">Standard</button><button class="btn sm" data-r="fields">Fertig</button></div></div>`}
 function rideCtx(){const s=R.steps[Math.min(R.idx,R.steps.length-1)],tg=Math.round(rideTarget()),live=Date.now()-BT.t<4000;const p3=live?Math.round(btAvg(3)):0;
   const cl=!tg||!p3?"":Math.abs(p3-tg)<=tg*.05?"ok":p3<tg?"lo":"hi";const cad=Math.round(R.run?avgLast(3,"c"):(live?BT.c:0));return {tg,p3,cl,cad,s}}
+// Beschreibung + Schritte wie im Kalender (aufklappbar, Zustand bleibt beim Neuzeichnen erhalten)
+function rideAblauf(){const ss=R.sessionId?(dayDoc(R.date).sessions||[]).find(x=>x.id===R.sessionId):null;const d=[ss&&ss.desc,R.w.desc].filter(Boolean);
+  return `<details class="card rabl" data-r="abl"${R.abl?" open":""}><summary><b>Beschreibung &amp; Schritte</b></summary>${d.map(x=>`<div class="desc">${esc(x)}</div>`).join("")}${stepListHtml(R.w)}</details>`}
 function rideStat(){let t=BT.status||"Trainer einschalten, dann verbinden. Eine Garmin-Uhr darf parallel aufzeichnen, aber den Trainer nicht steuern.";
   if(BT.mode&&BT.ack)t+=" · "+(typeof BT.ack.w==="number"?"ERG "+BT.ack.w+" W":BT.ack.w)+" "+BT.ack.s;
+  if(BT.mode&&R&&R.erg&&R.k&&Math.abs(R.k-1)>=.01)t+=` · Ausgleich ${R.k>1?"+":""}${Math.round((R.k-1)*100)} %`;
   if(BT.mode&&(BT.zero||BT.gaps))t+=` · Übertragung: ${BT.zero||0}× 0 W ausgefiltert, ${BT.gaps||0}× Lücke`;return esc(t)}
 function rideWarn(){const w=[];if(!R||!BT.mode)return "";
+  if(BT.mode==="ftms"&&BT.ctl&&BT.ctl!==1)w.push("Der Trainer hat der App die Steuerung verweigert ("+(FTMS_RES[BT.ctl]||"Code "+BT.ctl)+"). Meist ist noch ein anderes Gerät als Steuerung verbunden: Garmin-Uhr/Edge, Tacx-App oder Zwift trennen, dann Trainer neu verbinden.");
+  if(R.erg&&(R.bad||0)>=15)w.push("Der Trainer hält die Zielwatt nicht, die Watt gehen mit deiner Kadenz mit. Häufigste Ursache: Die Garmin-Uhr ist als Rollentrainer gekoppelt und stellt ihn auf eigenen Widerstand zurück. Dort den Trainer entfernen oder nur als Leistungsmesser koppeln. Die App sendet ihr Ziel jetzt alle 5 s neu.");
   if(BT.foreign&&Date.now()-BT.foreign.t<90000)w.push(BT.foreign.w==null?"Ein anderes Gerät hat die Trainersteuerung übernommen, die App holt sie sich zurück. Garmin-Uhr/Edge oder Tacx-App: dort die Trainersteuerung ausschalten, sonst springen die Watt.":
     `Ein anderes Gerät hat den Trainer gerade auf ${BT.foreign.w} W gestellt (App: ${BT.lastW??"–"} W). Meist ist das eine Garmin-Uhr oder ein Edge mit gestartetem Workout. Dort nur aufzeichnen und den Trainer nicht steuern lassen, sonst springen die Watt.`);
   if(BT.mode==="fec"&&R.erg&&R.run&&BT.lim===1)w.push("Zu leichter Gang: der Trainer schafft die Zielwatt so kaum. Etwas schwerer schalten (vorne groß, hinten Mitte).");
@@ -585,7 +609,7 @@ function rideWarn(){const w=[];if(!R||!BT.mode)return "";
 function rideSet(sel,html){const el=document.querySelector(`#ride [data-live="${sel}"]`);if(el&&el._h!==html){el._h=html;el.innerHTML=html}}
 // Jede Sekunde nur die Werte tauschen, nicht die ganze Ansicht: so springt die Seite nicht nach oben und Tipper auf Knöpfe gehen nicht verloren.
 function rideLive(){if(!R||!document.getElementById("ride")||R.idx>=R.steps.length)return;const c=rideCtx();
-  rideSet("boxes",rideBoxes(c));rideSet("stat",rideStat());rideSet("warn",rideWarn());if(rwOn())rideSet("gh",rwGhosts());
+  rideSet("boxes",rideBoxes(c));{const left=(+c.s.dur||0)-R.stepT,nx=R.steps[R.idx+1];rideSet("cd",R.run&&left>0&&left<=5?`Wechsel in ${left} s${nx?" → "+Math.round(stepMid(nx)/100*S.settings.ftp*(1+R.off/100))+" W":""}`:"")}rideSet("stat",rideStat());rideSet("warn",rideWarn());if(rwOn())rideSet("gh",rwGhosts());
   const mk=document.querySelector("#ride .rprog .mk");if(mk)mk.style.left=(R.total?Math.min(1,R.el/R.total)*100:0).toFixed(2)+"%"}
 function drawRide(finished){
   const root=document.getElementById("rideRoot");if(!R){root.innerHTML="";return}
@@ -602,9 +626,10 @@ function drawRide(finished){
     ${R.cfg?rideCfg():""}
     ${world?`<div class="rwslot" id="rwSlot"><div class="rhud" data-live="boxes">${boxes}</div></div>`:`<div class="rbig" data-live="boxes">${boxes}</div>`}
     <div class="rctl"><button class="btn ghost" data-r="minus">${R.erg?"−5 %":"− Steigung"}</button><button class="btn" data-r="play">${R.run?"Pause":(R.el?"Weiter":"Start")}</button><button class="btn ghost" data-r="skip">Skip ⏭</button><button class="btn ghost" data-r="plus">${R.erg?"+5 %":"+ Steigung"}</button></div>
-    <div class="rstep"><div class="t">${TYPES[s.type]||""} · Schritt ${R.idx+1}/${R.steps.length}</div>${s.note?`<div class="n">${esc(s.note)}</div>`:""}
+    <div class="rstep"><div class="t">${TYPES[s.type]||""} · Schritt ${R.idx+1}/${R.steps.length}<span class="rcd5" data-live="cd"></span></div>${s.note?`<div class="n">${esc(s.note)}</div>`:""}
       ${nx?`<div class="nx">Danach: ${TYPES[nx.type]||""} ${fmtSec(+nx.dur)} @ ${Math.round(stepMid(nx)/100*S.settings.ftp*(1+R.off/100))} W${nx.note?" · "+esc(nx.note):""}</div>`:""}</div>
     <div class="rprog">${profileSvg(R.w,true)}<div class="mk" style="left:${(prog*100).toFixed(2)}%"></div></div>
+    ${rideAblauf()}
     ${world?rwBar():""}
     <div class="btns"><button class="btn danger sm" data-r="end">${R.el?"Beenden + speichern":"Abbrechen"}</button></div>`}
   </div>`;
@@ -619,6 +644,7 @@ function drawRide(finished){
   on("plus",()=>{if(R.erg)R.off=Math.min(20,R.off+5);else R.grade=Math.min(15,R.grade+1);btApply();drawRide()});
   on("erg",()=>{R.erg=!R.erg;btApply();drawRide()});
   on("fields",()=>{R.cfg=!R.cfg;drawRide()});
+  {const ab=root.querySelector('[data-r="abl"]');if(ab)ab.ontoggle=()=>{R.abl=ab.open}}
   on("world",()=>{saveSettings({...S.settings,rideWorld:!rwOn()});drawRide()});rwBind(root,on);
   root.querySelectorAll("[data-rf]").forEach(b=>b.onclick=()=>{const k=b.dataset.rf;let f=rideFieldIds().slice();f=f.includes(k)?f.filter(x=>x!==k):[...f,k];saveSettings({...S.settings,rideFields:f});drawRide()});
   on("fdef",()=>{saveSettings({...S.settings,rideFields:RIDE_DEF.slice()});drawRide()});
