@@ -432,8 +432,9 @@ function sessMin(s){if(s.workoutId&&S.workouts.has(s.workoutId))return wStats(S.
 const FEC_SVC="6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",FEC_TX="6e40fec2-b5a3-f393-e0a9-e50e24dcca9e",FEC_RX="6e40fec3-b5a3-f393-e0a9-e50e24dcca9e";
 const BT={dev:null,mode:null,cp:null,fec:null,hrDev:null,p:0,c:0,h:0,t:0,q:Promise.resolve(),status:"",ps:[],lastW:null,lastG:null,lastSet:0,lost:false,foreign:null,lim:0};
 // Watt-Glättung: jede Trainer-Meldung (meist 2–4 pro Sekunde) wird gesammelt, Anzeige = echter Durchschnitt über die Zeit statt Einzelwerte.
-function btPush(){const n=Date.now();BT.ps.push([n,BT.p]);while(BT.ps.length&&n-BT.ps[0][0]>31000)BT.ps.shift()}
-function btAvg(sec){const n=Date.now();if(n-BT.t>4000)return 0;const a=BT.ps.filter(x=>n-x[0]<=sec*1000);return a.length?a.reduce((x,y)=>x+y[1],0)/a.length:BT.p}
+// Einzelne 0-W-Meldungen beim Treten (Kadenz > 20) sind Übertragungsfehler, keine echte Leistung: nicht in die Anzeige/Aufzeichnung nehmen, nur zählen.
+function btPush(){const n=Date.now();if(BT.p<=0&&BT.c>20){BT.zero=(BT.zero||0)+1;return}if(BT.lastPkt&&n-BT.lastPkt>2500)BT.gaps=(BT.gaps||0)+1;BT.lastPkt=n;BT.ps.push([n,BT.p]);while(BT.ps.length&&n-BT.ps[0][0]>31000)BT.ps.shift()}
+function btAvg(sec){const n=Date.now();if(n-BT.t>4000)return 0;let a=BT.ps.filter(x=>n-x[0]<=sec*1000);if(!a.length)a=BT.ps.slice(-2);return a.length?a.reduce((x,y)=>x+y[1],0)/a.length:BT.p}
 // FTMS-Status: der Trainer meldet jede Änderung des Zielwerts. Kommt ein Wert, den die App nicht gesendet hat, steuert ein anderes Gerät mit (z. B. Garmin-Uhr/Edge mit Workout).
 function btFtmsStatus(dv){if(!dv||dv.byteLength<1)return;const op=dv.getUint8(0);
   if(op===0x08&&dv.byteLength>=3){const w=dv.getInt16(1,true);if(R&&R.erg&&BT.lastW!=null&&Math.abs(w-BT.lastW)>3&&Date.now()-BT.lastSet>2000){BT.foreign={w,t:Date.now()};if(!BT.reassert||Date.now()-BT.reassert>5000){BT.reassert=Date.now();btApply(true)}}}
@@ -472,7 +473,7 @@ async function btTrainer(){
   BT.status="Verbinde mit "+(dev.name||"Trainer")+" …";drawRide();
   let g,last;for(let i=0;i<3;i++){try{g=await dev.gatt.connect();break}catch(e){last=e;await btSleep(800)}}
   if(!g){const x=new Error("Verbinden – "+btErr(last));throw x}
-  BT.dev=dev;BT.lastW=null;BT.lastG=null;BT.lost=false;BT.foreign=null;BT.lim=0;await btSleep(400);
+  BT.dev=dev;BT.zero=0;BT.gaps=0;BT.lastPkt=0;BT.lastW=null;BT.lastG=null;BT.lost=false;BT.foreign=null;BT.lim=0;await btSleep(400);
   dev.addEventListener("gattserverdisconnected",()=>{BT.mode=null;BT.cp=null;BT.fec=null;BT.status="Trainer getrennt – nochmal verbinden";drawRide()});
   let fErr=null;
   try{await btFTMS(g)}catch(e){fErr=e;console.warn(e);BT.cp=null;BT.mode=null}
@@ -573,7 +574,8 @@ function rideCfg(){const on=rideFieldIds();return `<div class="card rcfg"><div c
 function rideCtx(){const s=R.steps[Math.min(R.idx,R.steps.length-1)],tg=Math.round(rideTarget()),live=Date.now()-BT.t<4000;const p3=live?Math.round(btAvg(3)):0;
   const cl=!tg||!p3?"":Math.abs(p3-tg)<=tg*.05?"ok":p3<tg?"lo":"hi";const cad=Math.round(R.run?avgLast(3,"c"):(live?BT.c:0));return {tg,p3,cl,cad,s}}
 function rideStat(){let t=BT.status||"Trainer einschalten, dann verbinden. Eine Garmin-Uhr darf parallel aufzeichnen, aber den Trainer nicht steuern.";
-  if(BT.mode&&BT.ack)t+=" · "+(typeof BT.ack.w==="number"?"ERG "+BT.ack.w+" W":BT.ack.w)+" "+BT.ack.s;return esc(t)}
+  if(BT.mode&&BT.ack)t+=" · "+(typeof BT.ack.w==="number"?"ERG "+BT.ack.w+" W":BT.ack.w)+" "+BT.ack.s;
+  if(BT.mode&&(BT.zero||BT.gaps))t+=` · Übertragung: ${BT.zero||0}× 0 W ausgefiltert, ${BT.gaps||0}× Lücke`;return esc(t)}
 function rideWarn(){const w=[];if(!R||!BT.mode)return "";
   if(BT.foreign&&Date.now()-BT.foreign.t<90000)w.push(BT.foreign.w==null?"Ein anderes Gerät hat die Trainersteuerung übernommen, die App holt sie sich zurück. Garmin-Uhr/Edge oder Tacx-App: dort die Trainersteuerung ausschalten, sonst springen die Watt.":
     `Ein anderes Gerät hat den Trainer gerade auf ${BT.foreign.w} W gestellt (App: ${BT.lastW??"–"} W). Meist ist das eine Garmin-Uhr oder ein Edge mit gestartetem Workout. Dort nur aufzeichnen und den Trainer nicht steuern lassen, sonst springen die Watt.`);
