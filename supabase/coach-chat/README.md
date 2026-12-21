@@ -11,6 +11,6 @@ Daten (keine neue Tabelle, alles in `docs` im Konto des Athleten):
 
 Push: Trigger `notify_chat` (Migration `20261219_coach_chat.sql`): Athlet → Coach, Coach → Athlet, KI-Antwort → Athlet.
 
-KI-Antworten: geplante Aufgabe nach `prompt.md` (etwa stündlich 7–22 Uhr, kein API-Key, läuft übers Abo). Schreibt nur `chat/<id>` mit `from:"ki"`, ändert nie den Plan.
+KI-Antworten: geplante Aufgabe nach `prompt.md` (mehrmals täglich: 7:36, 10:36, 13:36, 16:36, 19:36 Uhr, kein API-Key, läuft übers Abo). Schreibt nur `chat/<id>` mit `from:"ki"`, ändert nie den Plan.
 
 Go-live: 1) Migration anwenden 2) PR mergen 3) KI-Aufgabe einrichten (eigene geplante Aufgabe oder Teil der stündlichen Feedback-Runde).
