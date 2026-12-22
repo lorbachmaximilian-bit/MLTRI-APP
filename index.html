@@ -140,6 +140,8 @@ button{background:#c9a227;color:#00432A;font-weight:700}
     signups2:async()=>{const{data,error}=await sb.rpc("my_signups2");if(error)throw error;return(data||[]).map(r=>r.s)},
     refReward:async(signup,val)=>{const{error}=await sb.rpc("set_ref_reward",{signup,val});if(error)throw error},
     contractSend:async c=>{const{data,error}=await sb.rpc("contract_send",{c});if(error)throw error;return data},
+    notices:async()=>{const{data,error}=await sb.rpc("contract_notices_coach");if(error)throw error;return data||[]},
+    noticeDone:async notice=>{const{error}=await sb.rpc("contract_notice_confirmed",{notice});if(error)throw error},
     contracts:async()=>{const{data,error}=await sb.rpc("contracts_coach");if(error)throw error;return data||[]},
     contractPaid:async(contract,val)=>{const{error}=await sb.rpc("contract_set_paid",{contract,val});if(error)throw error},
     payLinks:async()=>{const{data,error}=await sb.rpc("payment_links_get");if(error)throw error;return data||{}},

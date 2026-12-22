@@ -2362,6 +2362,7 @@ function renderClientExtras(){
   if(conf){const pay=conf.payment_link&&!conf.paid;
     h+=`<h3 class="sectiontitle">Mein Coaching</h3><div class="card"><div class="row between"><span><b>${esc(PKG[conf.package]||conf.package)}</b>${conf.months?` · ${conf.months} Monate`:""}<br><span class="tag">bestätigt am ${dDE(conf.confirmed_at)}${conf.start_date?` · Start ${dDE(conf.start_date)}`:""}</span></span>
       <button class="btn sm ghost" type="button" data-cx="ctview" data-id="${conf.id}">Vertrag</button></div>
+      <div class="tag" style="margin-top:6px">${Date.now()-new Date(conf.confirmed_at)<15*864e5?`<a href="widerruf.html">Vertrag widerrufen</a> · `:""}<a href="kuendigen.html">Vertrag kündigen</a></div>
       ${pay?`<p class="tag" style="margin:10px 0 0">Letzter Schritt: Zahlung einrichten. Danach geht's los.</p><div class="btns"><a class="btn gold" href="${esc(conf.payment_link)}" target="_blank" rel="noopener">Abo starten</a></div>`:conf.paid?`<div class="tag" style="margin-top:6px">Zahlung eingerichtet ✓</div>`:""}</div>`}
   if((S.cinvoices||[]).length)h+=`<h3 class="sectiontitle">Meine Rechnungen</h3><div class="card"><div class="list">${S.cinvoices.map(i=>`<div class="row between"><span><b class="num">${esc(i.number)}</b> · ${dDE(i.issue_date)}<br><span class="tag">${euro(i.total)}${i.paid_at?" · bezahlt":""}${i.cancels?" · Storno":""}</span></span><button class="btn sm ghost" type="button" data-cx="invprint" data-id="${i.id}" data-src="mine">Ansehen</button></div>`).join("")}</div></div>`;
   if(S.cref)h+=`<h3 class="sectiontitle">Freunde einladen</h3><div class="card"><p style="margin:0 0 8px">Wenn sich jemand über deinen Link anmeldet und Kunde wird, bekommst du <b>einen Monat gratis</b>.</p>
@@ -2429,7 +2430,7 @@ function renderCoach(){
   return h}
 async function loadCx(k){const X=cx(),t=window.triCoach;
   try{if(k==="ov")X.ov=await t.overview();else if(k==="contracts")X.contracts=await t.contracts();else if(k==="inv")X.inv=await t.invoices(X.yr);
-    else if(k==="seller")X.seller=await t.seller();else if(k==="links")X.links=await t.payLinks();else if(k==="stats")X.stats=await t.stats()
+    else if(k==="seller")X.seller=await t.seller();else if(k==="links")X.links=await t.payLinks();else if(k==="notices")X.notices=t.notices?await t.notices():[];else if(k==="stats")X.stats=await t.stats()
     else if(k==="fit")X.fit=await t.loads((X.ov||[]).map(a=>a.id),iso(addDays(new Date(),-200)))
     else if(k==="ui")X.ui=await t.uiStats(X.uidays||30);else if(k==="legal")X.legal=await t.legal()}
   catch(e){X[k==="inv"?"inv":k]=X[k==="inv"?"inv":k]||(k==="seller"||k==="links"||k==="stats"||k==="ui"||k==="fit"?{}:[]);toast("Laden fehlgeschlagen")}
@@ -2550,7 +2551,17 @@ function renderContracts(){
   const X=cx();const ok=need("contracts")&&need("links");need("ov");need("seller");
   if(!ok)return`<div class="tag" style="margin-top:12px">Lade …</div>`;
   const ST={offen:"wartet auf Bestätigung",bestaetigt:"bestätigt",zurueckgezogen:"zurückgezogen"};
-  return`<div class="btns" style="margin-top:10px"><button class="btn gold" type="button" data-cx="ctnew">Neuer Vertrag</button></div>
+  need("notices");const NT=X.notices||[];
+  const nMail=n=>{const w=n.kind==="widerruf",at=new Date(n.created_at).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"});
+    const sub=w?"Eingangsbestätigung deines Widerrufs":"Bestätigung deiner Kündigung";
+    const body=`Hallo ${n.name},\n\n${w?`dein Widerruf des Coaching-Vertrags ist am ${at} Uhr bei mir eingegangen (Vorgang W-${n.id}).`:`deine Kündigung des Coaching-Vertrags (${n.term==="ausserordentlich"?"außerordentlich":"ordentlich zum nächstmöglichen Zeitpunkt"}) ist am ${at} Uhr bei mir eingegangen (Vorgang K-${n.id}). Der Vertrag endet am: [DATUM EINTRAGEN]`}${n.contract_ref?`\nVertrag: ${n.contract_ref}`:""}\n\nViele Grüße\nMaximilian Lorbach\nML Tri Coaching`;
+    return"mailto:"+n.email+"?subject="+encodeURIComponent(sub)+"&body="+encodeURIComponent(body)};
+  const notices=NT.length?`<h3 class="sectiontitle">Widerrufe und Kündigungen${cbadge(NT.filter(n=>!n.confirmed_at).length)}</h3><div class="card">${NT.map(n=>`<div style="padding:8px 0;border-top:1px solid var(--line)">
+    <div class="row between"><span><b>${n.kind==="widerruf"?"Widerruf":"Kündigung"}</b> · ${esc(n.name)}<br><span class="tag">${esc(n.email)} · ${esc(new Date(n.created_at).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}))}${n.term==="ausserordentlich"?" · außerordentlich":""}${n.contract_ref?" · "+esc(n.contract_ref):""}</span>${n.reason?`<div class="tag">Grund: ${esc(n.reason)}</div>`:""}</span>
+    <span class="tag" style="font-weight:700${n.confirmed_at?"":";color:var(--gold)"}">${n.confirmed_at?"bestätigt":"Bestätigung fehlt"}</span></div>
+    ${n.confirmed_at?"":`<div class="btns" style="margin-top:6px"><a class="btn sm gold" href="${nMail(n)}">Bestätigung per E-Mail</a><button class="btn sm ghost" type="button" data-cx="ntdone" data-id="${n.id}">Als bestätigt markieren</button></div>`}</div>`).join("")}
+    <p class="tag" style="margin:8px 0 0">Die Eingangsbestätigung muss unverzüglich per E-Mail raus. Den Vertrag selbst setzt du danach auf „zurückgezogen“ bzw. beendest das Abo im Zahlungsdienst.</p></div>`:"";
+  return`${notices}<div class="btns" style="margin-top:10px"><button class="btn gold" type="button" data-cx="ctnew">Neuer Vertrag</button></div>
     <div class="card" style="margin-top:10px">${X.contracts.length?X.contracts.map(c=>`<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row between"><span><b>${esc(clientName(c.client_id))}</b><br>
       <span class="tag">${esc(PKG[c.package]||c.package)}${c.months?` · ${c.months} Mon.`:""}${c.price_month?` · ${euro(c.price_month)}/Mon.`:""} · gesendet ${dDE(c.sent_at)}</span></span>
       <span class="tag" style="font-weight:700${c.status==="offen"?";color:var(--gold)":""}">${ST[c.status]||c.status}</span></div>
@@ -2597,7 +2608,7 @@ Der Coach haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei 
 Trainings-, Gesundheits- und Kontaktdaten werden ausschließlich für das Coaching verarbeitet und bei Supabase in Frankfurt (EU) gespeichert. Details: ${appBase()}datenschutz.html
 
 7. Widerrufsrecht
-Als Verbraucher/in hast du ein 14-tägiges Widerrufsrecht ab Vertragsschluss. Die Widerrufsbelehrung findest du unter ${appBase()}coaching.html#widerruf. Verlangst du, dass das Coaching vor Ende der Widerrufsfrist beginnt, zahlst du im Fall des Widerrufs den Anteil der bis dahin erbrachten Leistungen.
+Als Verbraucher/in hast du ein 14-tägiges Widerrufsrecht ab Vertragsschluss. Die Widerrufsbelehrung findest du unter ${appBase()}coaching.html#widerruf. Widerrufen kannst du über ${appBase()}widerruf.html, kündigen über ${appBase()}kuendigen.html. Verlangst du, dass das Coaching vor Ende der Widerrufsfrist beginnt, zahlst du im Fall des Widerrufs den Anteil der bis dahin erbrachten Leistungen.
 
 8. Schlussbestimmungen
 Ergänzend gelten die AGB (${appBase()}agb.html). Bei Widersprüchen geht dieser Vertrag vor. Änderungen bedürfen der Textform. Sollte eine Bestimmung unwirksam sein, bleibt der Vertrag im Übrigen wirksam. Es gilt deutsches Recht.
@@ -3115,6 +3126,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]"
   else if(a==="ctnew"){if(!X.seller)X.seller=await window.triCoach.seller().catch(()=>({}));if(!X.links)X.links=await window.triCoach.payLinks().catch(()=>({}));
     if(!X.ov)X.ov=await window.triCoach.overview().catch(()=>null);contractSheet(b.dataset.client,b.dataset.signup)}
   else if(a==="ctshow"){const c=(X.contracts||[]).find(x=>x.id==b.dataset.id);if(c)openSheet(`<h2>Vertrag ${esc(clientName(c.client_id))}</h2><div class="card" style="white-space:pre-wrap;font-size:.85rem">${esc(c.body)}</div>${c.billing_address?`<p class="tag">Rechnungsanschrift: ${esc(c.billing_address)}</p>`:""}`)}
+  else if(a==="ntdone"){try{await window.triCoach.noticeDone(+b.dataset.id);const n=(X.notices||[]).find(x=>x.id==b.dataset.id);if(n)n.confirmed_at=new Date().toISOString();toast("Gespeichert");render()}catch(_){toast("Ging nicht, bitte nochmal")}}
   else if(a==="invnew"){const s=X.seller||(X.seller=await window.triCoach.seller().catch(()=>({})))||{};
     if(!(s.name&&s.address&&s.tax_no)){X.tab="rechnungen";S.view="coach";render();toast("Erst Steuernummer eintragen und speichern, dann geht's");
       setTimeout(()=>{const f=document.getElementById("sellform");if(f){f.scrollIntoView({behavior:"smooth"});const t=f.elements.tax_no;if(t&&!t.value)t.focus()}},300);return}
