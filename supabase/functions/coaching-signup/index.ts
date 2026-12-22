@@ -20,6 +20,7 @@ function priceNote(pkg: string, months: number | null, addon: boolean): string {
   if (pkg === "online" && months) return `Online-Coaching ${months} Monate: ${ONLINE[months]} €/Monat` + (addon ? " + Fueling-Add-on 29 €/Monat" : "");
   if (pkg === "fueling" && months) return `Fueling-Coaching pur ${months} Monate: 49–59 €/Monat (genau im Erstgespräch)`;
   if (pkg === "race") return "Renntag-Fueling-Paket: 179–229 € einmalig (genau im Erstgespräch)";
+  if (pkg === "offen") return "Paket noch offen, klären wir im Erstgespräch";
   return "";
 }
 const clip = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -51,14 +52,14 @@ Deno.serve(async (req) => {
   const password = String(b.password || "");
   const phone = clip(b.phone, 40);
   const pkg = String(b.package || "");
-  const months = pkg === "race" ? null : Number(b.months);
+  const months = pkg === "race" || pkg === "offen" ? null : Number(b.months);
   const addon = pkg === "online" && b.fueling_addon === true;
   const extras = Array.isArray(b.extras) ? b.extras.map(String).filter((x) => ["vorort", "renntag"].includes(x)) : [];
 
   if (!name) return json({ ok: false, error: "Bitte deinen Namen eingeben." }, 400);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ ok: false, error: "Bitte gültige E-Mail eingeben." }, 400);
-  if (!["online", "fueling", "race"].includes(pkg)) return json({ ok: false, error: "Bitte ein Paket wählen." }, 400);
-  if (pkg !== "race" && ![3, 6, 12].includes(months as number)) return json({ ok: false, error: "Bitte eine Laufzeit wählen." }, 400);
+  if (!["online", "fueling", "race", "offen"].includes(pkg)) return json({ ok: false, error: "Bitte ein Paket wählen." }, 400);
+  if (pkg !== "race" && pkg !== "offen" && ![3, 6, 12].includes(months as number)) return json({ ok: false, error: "Bitte eine Laufzeit wählen." }, 400);
   if (b.accept_terms !== true || b.accept_privacy !== true) return json({ ok: false, error: "Bitte Bedingungen und Datenschutz bestätigen." }, 400);
   if (password && (password.length < 8 || password.length > 72)) return json({ ok: false, error: "Passwort braucht mindestens 8 Zeichen." }, 400);
 

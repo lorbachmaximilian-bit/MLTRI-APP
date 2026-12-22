@@ -148,26 +148,6 @@ textarea{min-height:84px;resize:vertical}
   <form id="f" novalidate>
     <h2 id="anmelden">Jetzt kostenlos anmelden</h2>
     <a class="btn wa" id="waq" target="_blank" rel="noopener" data-track="formular:whatsapp-frage">Erst mal nur eine Frage? Schreib mir per WhatsApp</a>
-    <div class="card">
-      <label>Was möchtest du buchen?</label>
-      <div class="opts">
-        <label class="opt"><input type="radio" name="package" value="online" checked><span>Online-Coaching Swim, Bike, Run<small>Trainingsplan + Feedback zu jeder Einheit</small></span></label>
-        <label class="opt"><input type="radio" name="package" value="fueling"><span>Fueling-Coaching pur<small>Ernährungsbegleitung ohne Trainingsplan</small></span></label>
-        <label class="opt"><input type="radio" name="package" value="race"><span>Renntag-Fueling-Paket<small>einmalig für einen Wettkampf</small></span></label>
-      </div>
-      <div id="monthsBox">
-        <label>Laufzeit</label>
-        <div class="seg">
-          <label><input type="radio" name="months" value="3"><span>3 Monate</span><small data-m="3"></small><span class="gift" data-g="3"></span></label>
-          <label><input type="radio" name="months" value="6" checked><span>6 Monate</span><small data-m="6"></small><span class="gift" data-g="6"></span></label>
-          <label><input type="radio" name="months" value="12"><span>12 Monate</span><small data-m="12"></small><span class="gift" data-g="12"></span></label>
-        </div>
-      </div>
-      <label class="check" id="addonBox"><input type="checkbox" name="fueling_addon"> Fueling-Add-on dazu (+29 €/Monat)</label>
-      <label class="check"><input type="checkbox" name="x_vorort"> Interesse an Vor-Ort-Einheiten im Raum Mönchengladbach, Wegberg, Erkelenz und Viersen</label>
-      <label class="check" id="xRaceBox"><input type="checkbox" name="x_renntag"> Interesse am Renntag-Fueling-Paket</label>
-      <div class="sum" id="sum"></div>
-    </div>
 
     <div class="card">
       <label for="name">Vor- und Nachname</label><input id="name" name="name" autocomplete="name" required>
@@ -188,6 +168,27 @@ textarea{min-height:84px;resize:vertical}
       </div></details>
     </div>
 
+    <div class="card">
+      <label>Wofür interessierst du dich? <span style="font-weight:400;color:var(--muted)">(freiwillig, legen wir im Erstgespräch fest)</span></label>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="package" value="offen" checked><span>Weiß ich noch nicht<small>Wir finden im Erstgespräch das passende Paket</small></span></label>
+        <label class="opt"><input type="radio" name="package" value="online"><span>Online-Coaching Swim, Bike, Run<small>Trainingsplan + Feedback zu jeder Einheit</small><small class="giftline" style="color:var(--gold);font-weight:700"></small></span></label>
+        <label class="opt"><input type="radio" name="package" value="fueling"><span>Fueling-Coaching pur<small>Ernährungsbegleitung ohne Trainingsplan</small></span></label>
+        <label class="opt"><input type="radio" name="package" value="race"><span>Renntag-Fueling-Paket<small>einmalig für einen Wettkampf</small></span></label>
+      </div>
+      <div id="monthsBox">
+        <label>Laufzeit</label>
+        <div class="seg">
+          <label><input type="radio" name="months" value="3"><span>3 Monate</span><small data-m="3"></small><span class="gift" data-g="3"></span></label>
+          <label><input type="radio" name="months" value="6" checked><span>6 Monate</span><small data-m="6"></small><span class="gift" data-g="6"></span></label>
+          <label><input type="radio" name="months" value="12"><span>12 Monate</span><small data-m="12"></small><span class="gift" data-g="12"></span></label>
+        </div>
+      </div>
+      <label class="check" id="addonBox"><input type="checkbox" name="fueling_addon"> Fueling-Add-on dazu (+29 €/Monat)</label>
+      <label class="check"><input type="checkbox" name="x_vorort"> Interesse an Vor-Ort-Einheiten im Raum Mönchengladbach, Wegberg, Erkelenz und Viersen</label>
+      <label class="check" id="xRaceBox"><input type="checkbox" name="x_renntag"> Interesse am Renntag-Fueling-Paket</label>
+      <div class="sum" id="sum"></div>
+    </div>
     <div class="card">
       <label for="password">Passwort für deinen App-Zugang</label>
       <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="mind. 8 Zeichen" required>
@@ -269,11 +270,12 @@ textarea{min-height:84px;resize:vertical}
 
   function update(){
     const pkg=f.elements.package.value,m=+f.elements.months.value,addon=f.elements.fueling_addon.checked;
-    $("monthsBox").hidden=pkg==="race";$("addonBox").hidden=pkg!=="online";$("xRaceBox").hidden=pkg==="race";
+    $("monthsBox").hidden=pkg==="race"||pkg==="offen";$("addonBox").hidden=pkg!=="online";$("xRaceBox").hidden=pkg==="race"||pkg==="offen";
     document.querySelectorAll("[data-m]").forEach(s=>s.hidden=pkg!=="online");
     const act=promo&&promo.active&&pkg!=="race";
     const gift=act&&promo.kind==="gratis",fnd=act&&(promo.kind==="founding"||(gift&&promo.next&&m<promo.min_months));
     const pct=promo&&(promo.kind==="founding"?promo:promo.next)||{};
+    document.querySelectorAll(".giftline").forEach(x=>x.textContent=act&&promo.kind==="gratis"?`🎁 Launch-Aktion: ${promo.min_months} Monate trainieren, nur ${promo.min_months-1} zahlen`:"");
     document.querySelectorAll("[data-g]").forEach(s=>s.textContent=gift&&+s.dataset.g>=promo.min_months?`nur ${s.dataset.g-1} zahlen`:"");
     let t="";
     if(pkg==="online"){const p=PRICE[m]+(addon?29:0);
@@ -283,7 +285,8 @@ textarea{min-height:84px;resize:vertical}
     else if(pkg==="fueling"){t=`<b>49–59 € pro Monat</b> · ${m} Monate Laufzeit, genauer Preis im Erstgespräch`;
       if(gift&&m>=promo.min_months)t+=`<br>🎁 Mit der Aktion ist ein Monat gratis.`;
       else if(fnd)t+=`<br>🎁 Founding-Rabatt: ${pct.percent} % auf die ersten ${pct.months} Monate.`;}
-    else t=`<b>179–229 € einmalig</b>, genauer Preis im Erstgespräch`;
+    else if(pkg==="race")t=`<b>179–229 € einmalig</b>, genauer Preis im Erstgespräch`;
+    else t=`<b>Noch nichts festgelegt.</b> Wir finden im Erstgespräch das passende Paket.${gift?`<br>🎁 Die Launch-Aktion bekommst du mit Online-Coaching ab ${promo.min_months} Monaten, wähl es einfach oben aus.`:fnd?`<br>🎁 Founding-Rabatt: ${pct.percent} % auf die ersten ${pct.months} Monate, sobald wir ein Paket festlegen.`:""}`;
     t+=`<br><span class="fine">Bis zum Erstgespräch entstehen keine Kosten.</span>`;
     $("sum").innerHTML=t;
   }
@@ -313,7 +316,7 @@ textarea{min-height:84px;resize:vertical}
     const pkg=f.elements.package.value,extras=[];
     if(f.elements.x_vorort.checked)extras.push("vorort");if(f.elements.x_renntag.checked&&pkg!=="race")extras.push("renntag");
     const body={name:v("name"),email:v("email").toLowerCase(),password:f.elements.password.value,phone:v("phone"),package:pkg,
-      months:pkg==="race"?null:+f.elements.months.value,fueling_addon:pkg==="online"&&f.elements.fueling_addon.checked,extras,
+      months:pkg==="race"||pkg==="offen"?null:+f.elements.months.value,fueling_addon:pkg==="online"&&f.elements.fueling_addon.checked,extras,
       goal:v("goal"),race_date:v("race_date"),level:v("level"),hours:v("hours"),devices:v("devices"),message:v("message"),
       accept_terms:true,accept_privacy:true,early_start:false,website:v("website"),ref_code:REF};
     let j={};
@@ -329,7 +332,7 @@ textarea{min-height:84px;resize:vertical}
     $("dName").textContent=body.name.split(" ")[0];
     if(j.promo){$("dPromo").textContent="🎁 Du hast dir einen Platz in der Aktion gesichert: Der letzte Monat deiner Laufzeit ist gratis.";$("dPromo").hidden=false}
     else if(j.founding){$("dPromo").textContent=`🎁 Du bist Founding Athlete: ${j.percent||15} % Rabatt auf die ersten ${j.months||3} Monate.`;$("dPromo").hidden=false}
-    const pk={online:"Online-Coaching",fueling:"Fueling-Coaching",race:"Renntag-Fueling-Paket"}[pkg];
+    const pk={online:"Online-Coaching",fueling:"Fueling-Coaching",race:"Renntag-Fueling-Paket",offen:"dein Coaching"}[pkg];
     $("wa").href="https://wa.me/"+WA+"?text="+encodeURIComponent(`Hi Maximilian, ich habe mich gerade in der App für ${pk}${body.months?" ("+body.months+" Monate)":""} angemeldet. Wann passt dir ein kurzes Erstgespräch? – ${body.name}`);
     if(j.account==="new"){$("dAcc").textContent="Dein App-Zugang ist angelegt. Du bist gleich angemeldet.";
       try{const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true}});await sb.auth.signInWithPassword({email:body.email,password:body.password});
