@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Für Unternehmen – ML Tri Coaching</title>
+<meta name="description" content="Ausdauer-Coaching als Mitarbeiter-Benefit und Firmen-Events am Niederrhein. ML Tri Coaching, Maximilian Lorbach.">
+<meta property="og:title" content="ML Tri Coaching für Unternehmen">
+<meta property="og:description" content="Ein persönlicher Coach als Mitarbeiter-Benefit, dazu Vorträge, Challenges und Firmenlauf-Vorbereitung.">
+<meta property="og:image" content="https://lorbachmaximilian-bit.github.io/MLTRI-APP/icon-512.png">
+<meta name="theme-color" content="#00432A">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<script src="track.js"></script>
+<style>
+*{box-sizing:border-box}
+:root{--green:#00432A;--gold:#c9a227;--gold-soft:#f5ecd2;--ink:#17231d;--muted:#5a6a61;--line:#dfe6e1;--bg:#f4f6f3;--surface:#fff}
+html{overflow-x:hidden}
+body{margin:0;font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);overflow-x:hidden}
+a{color:var(--green)}
+.lang{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top,0));display:flex;gap:4px}
+.lang button{font:600 13px Inter,system-ui,sans-serif;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:99px;padding:4px 10px;cursor:pointer}
+.lang button.on{background:#fff;color:var(--green)}
+.hero{position:relative;background:var(--green);color:#fff;padding:calc(48px + env(safe-area-inset-top,0)) 18px 30px;text-align:center}
+.logo{font-weight:800;letter-spacing:.04em}.logo b{color:var(--gold);font-size:1.6rem}.logo span{font-size:.72rem;letter-spacing:.3em;margin-left:6px;vertical-align:middle}
+.hero .tag{color:var(--gold);font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;font-weight:700;margin-top:6px}
+.hero h1{font-size:1.75rem;line-height:1.15;margin:14px auto 10px;max-width:520px;text-wrap:balance}
+.hero h1 em{font-style:normal;color:var(--gold)}
+.hero p{margin:0 auto;max-width:480px;opacity:.9}
+.hero .ctas{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;background:var(--gold);color:var(--green);font-weight:700;text-decoration:none;border:0;cursor:pointer;font-size:1rem}
+.btn.line{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.6)}
+.wrap{max-width:680px;margin:0 auto;padding:0 16px calc(40px + env(safe-area-inset-bottom,0))}
+.me{display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:-16px 0 8px;position:relative;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.me img{width:76px;height:76px;border-radius:50%;object-fit:cover;border:3px solid var(--gold);flex:none}
+.me p{margin:0;font-size:.93rem}
+h2{font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:28px 0 10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.card.dark{background:var(--green);color:#fff;border-color:var(--green)}
+.card h3{margin:0 0 2px;font-size:1.05rem}
+.card .sub{color:var(--muted);font-size:.88rem}.card.dark .sub{color:#bcd3c6}
+.price{font-size:1.6rem;font-weight:800;color:var(--green);margin:6px 0}.card.dark .price{color:var(--gold)}
+.price small{font-size:.85rem;font-weight:600;color:var(--muted)}.card.dark .price small{color:#bcd3c6}
+ul.chk{list-style:none;padding:0;margin:6px 0 0}ul.chk li{padding:3px 0 3px 22px;position:relative;font-size:.95rem}
+ul.chk li::before{content:"✓";position:absolute;left:0;color:var(--gold);font-weight:800}
+.incl{font-size:.83rem;color:var(--muted);margin-top:8px}.card.dark .incl{color:#bcd3c6}
+.grid{display:grid;gap:10px}
+@media(min-width:620px){.grid.two{grid-template-columns:1fr 1fr}}
+.priv{background:#e9f1ec;border-left:4px solid var(--green);border-radius:10px;padding:12px 14px;color:var(--green);font-weight:600;font-size:.95rem}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.meta span{font-size:.78rem;font-weight:600;border:1px solid var(--line);border-radius:99px;padding:2px 9px;color:var(--green);background:#fff}
+.from{font-weight:700;color:var(--green);margin-top:6px}.card.dark .from{color:var(--gold)}
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:8px;counter-reset:s}
+.steps li{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px 10px 48px;position:relative;counter-increment:s}
+.steps li::before{content:counter(s);position:absolute;left:12px;top:10px;width:26px;height:26px;border-radius:50%;background:var(--green);color:var(--gold);display:grid;place-items:center;font-weight:700;font-size:.85rem}
+.fine{font-size:.82rem;color:var(--muted)}
+.contact .btn{display:block;text-align:center;margin-top:8px}
+.contact .btn.ghost{background:#fff;border:1.5px solid var(--line);color:var(--green)}
+footer{text-align:center;margin-top:26px}
+html[lang=de] [data-l=en],html[lang=en] [data-l=de]{display:none!important}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="lang" data-notrack><button type="button" data-set="de">DE</button><button type="button" data-set="en">EN</button></div>
+  <div class="logo"><b>ML</b><span>TRI COACHING</span></div>
+  <div class="tag"><span data-l="de">Für Unternehmen</span><span data-l="en">For companies</span></div>
+  <h1 data-l="de">Ein persönlicher Coach als <em>Mitarbeiter-Benefit.</em></h1>
+  <h1 data-l="en">A personal coach as an <em>employee benefit.</em></h1>
+  <p data-l="de">Ausdauer-Coaching für Ihr Team: Trainingsplan, App und Betreuung. Dazu Vorträge, Challenges und Firmenlauf-Vorbereitung, vor Ort im Raum Mönchengladbach oder online.</p>
+  <p data-l="en">Endurance coaching for your team: a training plan, an app and support. Plus talks, challenges and company-run training, on site around Mönchengladbach or online.</p>
+  <div class="ctas">
+    <a class="btn" href="#kontakt" data-track="hero:kontakt"><span data-l="de">Unverbindlich anfragen</span><span data-l="en">Get in touch</span></a>
+    <a class="btn line" id="pdf" href="firmen/ML-Tri-Coaching-Firmen-DE.pdf" data-track="hero:flyer-pdf"><span data-l="de">Flyer als PDF</span><span data-l="en">Flyer as PDF</span></a>
+  </div>
+</div>
+<div class="wrap">
+  <div class="me">
+    <img id="foto" src="firmen/foto.jpg" alt="Maximilian Lorbach" onerror="this.remove()">
+    <p data-l="de"><b>Maximilian Lorbach</b>, seit sieben Jahren Ausdauersportler, Top 20 bei der PTO T100 in London. Coach vom Niederrhein (Raum Mönchengladbach, Wegberg, Erkelenz, Viersen).</p>
+    <p data-l="en"><b>Maximilian Lorbach</b>, endurance athlete for seven years, top 20 at the PTO T100 in London. Coach based in the Lower Rhine region (Mönchengladbach, Wegberg, Erkelenz, Viersen).</p>
+  </div>
+
+  <h2 id="benefit"><span data-l="de">Coaching als Mitarbeiter-Benefit</span><span data-l="en">Coaching as an employee benefit</span></h2>
+  <div class="card">
+    <ul class="chk" data-l="de"><li>Trainingsplan in der eigenen Trainings-App, Einheiten direkt auf die Sportuhr</li><li>Laufen, Radfahren, Schwimmen oder alles zusammen</li><li>Ein Ansprechpartner, eine Rechnung pro Monat</li><li>Kann im Rahmen der 50-€-Sachbezugsgrenze steuerfrei sein*</li></ul>
+    <ul class="chk" data-l="en"><li>Training plan in a dedicated training app, workouts sent straight to the sports watch</li><li>Running, cycling, swimming or all three</li><li>One contact, one invoice per month</li><li>In Germany it can be tax-free within the 50 € benefit-in-kind limit*</li></ul>
+  </div>
+  <div class="priv" data-l="de">Ihre Firma sieht keine Trainings- oder Gesundheitsdaten. Für die Abrechnung erhält sie nur die Liste der Teilnehmer.</div>
+  <div class="priv" data-l="en">Your company never sees any training or health data. For billing it only receives the list of participants.</div>
+  <div class="grid two" style="margin-top:10px">
+    <div class="card">
+      <h3>Benefit <span data-l="de">Basis</span><span data-l="en">Basic</span></h3><div class="sub"><span data-l="de">Mit Plan starten</span><span data-l="en">Start with a plan</span></div>
+      <div class="price">29 € <small><span data-l="de">pro Mitarbeiter / Monat</span><span data-l="en">per employee / month</span></small></div>
+      <ul class="chk" data-l="de"><li>Trainingsplan nach Ziel und Level</li><li>Monatliche Online-Fragerunde in der Gruppe</li><li>Komplett von der Firma bezahlt</li></ul>
+      <ul class="chk" data-l="en"><li>Training plan based on goal and level</li><li>Monthly online Q&amp;A for the group</li><li>Fully paid by the company</li></ul>
+      <div class="incl" data-l="de">Ohne Einzelbetreuung und ohne Rückmeldung zu einzelnen Einheiten.</div>
+      <div class="incl" data-l="en">No individual coaching and no feedback on single sessions.</div>
+    </div>
+    <div class="card dark">
+      <h3>Benefit Coaching</h3><div class="sub"><span data-l="de">Persönliches 1:1-Coaching</span><span data-l="en">Personal 1:1 coaching</span></div>
+      <div class="price">49 € <small><span data-l="de">Firma / Monat + 40 € Eigenanteil</span><span data-l="en">/ month company + 40 € employee</span></small></div>
+      <ul class="chk" data-l="de"><li>Persönliches Kennenlerngespräch und Zielplanung</li><li>Individueller Plan, laufend angepasst</li><li>Rückmeldung zu jeder Einheit</li><li>Direkter Kontakt zum Coach</li></ul>
+      <ul class="chk" data-l="en"><li>Personal intro call and goal setting</li><li>Individual plan, adjusted continuously</li><li>Feedback on every session</li><li>Direct contact with the coach</li></ul>
+      <div class="incl" data-l="de">KI hilft mir beim Auswerten, betreut werden Ihre Mitarbeiter von mir persönlich.</div>
+      <div class="incl" data-l="en">AI helps me analyse the data, your employees are coached by me personally.</div>
+    </div>
+  </div>
+  <p class="fine" data-l="de">Mindestens 3 Mitarbeiter, Laufzeit 6 Monate. Kein Ausweis der Umsatzsteuer (Kleinunternehmer nach § 19 UStG). * Steuerliche Behandlung bitte mit Ihrer Lohnbuchhaltung klären; die 50-€-Grenze gilt für alle Sachbezüge eines Monats zusammen.</p>
+  <p class="fine" data-l="en">Minimum 3 employees, 6-month term. No VAT charged (small business under § 19 UStG). * Please check the tax treatment with your payroll team; the 50 € limit applies to all benefits in kind in a month combined.</p>
+
+  <h2><span data-l="de">So einfach geht's</span><span data-l="en">How it works</span></h2>
+  <ol class="steps" data-l="de"><li><b>Kennenlernen:</b> kurzes Gespräch, was zu Ihrem Team passt.</li><li><b>Kick-off:</b> online immer inklusive, Vortrag vor Ort ab 5 Teilnehmern inklusive.</li><li><b>Start:</b> Mitarbeiter melden sich an und bekommen ihren Plan.</li><li><b>Abrechnung:</b> eine Rechnung pro Monat an die Firma.</li></ol>
+  <ol class="steps" data-l="en"><li><b>Intro:</b> a short call about what suits your team.</li><li><b>Kick-off:</b> online always included, on-site talk included from 5 participants.</li><li><b>Start:</b> employees sign up and receive their plan.</li><li><b>Billing:</b> one invoice per month to the company.</li></ol>
+
+  <h2 id="events"><span data-l="de">Firmen-Events und Workshops</span><span data-l="en">Company events and workshops</span></h2>
+  <div class="grid two">
+    <div class="card"><h3 data-l="de">Impulsvortrag „Mehr Energie im Arbeitsalltag“</h3><h3 data-l="en">Talk: “More energy at work”</h3>
+      <div class="meta" data-l="de"><span>45–60 min</span><span>bis 50 Personen</span><span>vor Ort oder online</span></div><div class="meta" data-l="en"><span>45–60 min</span><span>up to 50 people</span><span>on site or online</span></div>
+      <div data-l="de">Was Ausdauersportler bei Schlaf, Ernährung, Bewegung und Pausen anders machen, plus Mitmach-Teil zu Haltung und Mobility am Arbeitsplatz.</div><div data-l="en">What endurance athletes do differently with sleep, nutrition, movement and breaks, plus a hands-on part on posture and mobility at the desk.</div>
+      <div class="from"><span data-l="de">ab 350 €</span><span data-l="en">from 350 €</span></div></div>
+    <div class="card"><h3 data-l="de">After-Work-Bewegungstreff</h3><h3 data-l="en">After-work group session</h3>
+      <div class="meta" data-l="de"><span>90 min</span><span>bis 20 Personen</span><span>draußen</span></div><div class="meta" data-l="en"><span>90 min</span><span>up to 20 people</span><span>outdoors</span></div>
+      <div data-l="de">Lockere Rad- oder Walking-Runde mit Technik-Tipps für Einsteiger und Fortgeschrittene, danach Zeit für Fragen.</div><div data-l="en">An easy bike ride or walk with technique tips for beginners and experienced athletes, followed by time for questions.</div>
+      <div class="from"><span data-l="de">ab 400 €</span><span data-l="en">from 400 €</span></div></div>
+    <div class="card dark"><h3 data-l="de">Firmen-Challenge mit App</h3><h3 data-l="en">Company challenge with app</h3>
+      <div class="meta" data-l="de"><span>6–8 Wochen</span><span>10–60 Personen</span><span>Teamwertung</span></div><div class="meta" data-l="en"><span>6–8 weeks</span><span>10–60 people</span><span>team ranking</span></div>
+      <div data-l="de">Kick-off-Vortrag, Wochenpläne für jedes Level in der Trainings-App, Team-Rangliste und gemeinsames Abschluss-Event.</div><div data-l="en">Kick-off talk, weekly plans for every level in the training app, a team leaderboard and a closing event together.</div>
+      <div class="from"><span data-l="de">ab 1.500 €</span><span data-l="en">from 1,500 €</span></div></div>
+    <div class="card"><h3 data-l="de">Vorbereitung auf Firmenlauf oder Staffel</h3><h3 data-l="en">Training for a company run or relay</h3>
+      <div class="meta" data-l="de"><span>8–10 Wochen</span><span>10–40 Personen</span><span>Wettkampftag</span></div><div class="meta" data-l="en"><span>8–10 weeks</span><span>10–40 people</span><span>race day</span></div>
+      <div data-l="de">Trainingspläne für Ihr Team, zwei bis drei gemeinsame Einheiten und Betreuung am Wettkampftag.</div><div data-l="en">Training plans for your team, two to three group sessions and support on race day.</div>
+      <div class="from"><span data-l="de">ab 1.200 €</span><span data-l="en">from 1,200 €</span></div></div>
+  </div>
+  <p class="fine" data-l="de">Pauschale pro Event, Anfahrt im Raum Mönchengladbach inklusive. Bei Challenge und App-Plänen sieht Ihre Firma nur die Team-Rangliste, keine Daten einzelner Mitarbeiter.</p>
+  <p class="fine" data-l="en">Flat fee per event, travel within the Mönchengladbach area included. In challenges and app plans your company only sees the team leaderboard, never data of individual employees.</p>
+
+  <h2 id="kontakt"><span data-l="de">Kontakt</span><span data-l="en">Contact</span></h2>
+  <div class="card contact">
+    <div data-l="de">Erzählen Sie mir kurz von Ihrem Team. Ich schlage Ihnen ein passendes Format vor, unverbindlich und kostenlos.</div>
+    <div data-l="en">Tell me a little about your team and I will suggest a suitable format, free and without obligation.</div>
+    <a class="btn" id="mail" href="mailto:kontakt@mltricoaching.de?subject=Anfrage%20Firmen-Coaching" data-track="kontakt:mail">kontakt@mltricoaching.de</a>
+    <a class="btn ghost" href="tel:+4916092033873" data-track="kontakt:telefon">+49 160 92033873</a>
+    <a class="btn ghost" id="wa" href="https://wa.me/4916092033873" target="_blank" rel="noopener" data-track="kontakt:whatsapp">WhatsApp</a>
+  </div>
+  <footer class="fine"><b><a href="impressum.html">Impressum</a></b><br>ML Tri Coaching · Maximilian Lorbach · In Busch 18a · 41844 Wegberg<br>kontakt@mltricoaching.de · +49 160 92033873 · USt-IdNr. DE466467961<br>
+    <a href="datenschutz.html"><span data-l="de">Datenschutz</span><span data-l="en">Privacy</span></a> · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a></footer>
+</div>
+<script>
+(function(){
+  const q=new URLSearchParams(location.search),H=document.documentElement;
+  const txt={de:{mail:"Anfrage Firmen-Coaching",wa:"Hallo Maximilian, ich interessiere mich für ML Tri Coaching für Firmen.",pdf:"firmen/ML-Tri-Coaching-Firmen-DE.pdf",title:"Für Unternehmen – ML Tri Coaching"},
+             en:{mail:"Corporate coaching enquiry",wa:"Hi Maximilian, I'm interested in ML Tri Coaching for companies.",pdf:"firmen/ML-Tri-Coaching-Companies-EN.pdf",title:"For companies – ML Tri Coaching"}};
+  function set(l){if(!txt[l])l="de";H.lang=l;const t=txt[l];document.title=t.title;
+    document.getElementById("mail").href="mailto:kontakt@mltricoaching.de?subject="+encodeURIComponent(t.mail);
+    document.getElementById("wa").href="https://wa.me/4916092033873?text="+encodeURIComponent(t.wa);
+    document.getElementById("pdf").href=t.pdf;
+    document.querySelectorAll(".lang button").forEach(b=>b.classList.toggle("on",b.dataset.set===l))}
+  set(q.get("lang")||((navigator.language||"de").toLowerCase().startsWith("de")?"de":"en"));
+  document.querySelectorAll(".lang button").forEach(b=>b.onclick=()=>set(b.dataset.set));
+  /* Anonyme Statistik wie auf der Coaching-Seite (siehe datenschutz.html): keine Cookies, kein Name, keine ID. */
+  const loggedIn=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.*auth-token/.test(k))}catch(e){return false}};
+  if(loggedIn())return;
+  const SB_URL="https://ugfeawsptsrtthjevkha.supabase.co",SB_KEY="sb_publishable_VLHosoZ6CBAq7hq_WnjLTg_8CDWBrqk";
+  let s=q.get("src")||q.get("utm_source")||"";
+  if(!s&&document.referrer){try{const h=new URL(document.referrer).hostname;s=h===location.hostname?"intern":h.replace(/^www\./,"")}catch(e){}}
+  const optOut=(()=>{try{if(localStorage.getItem("trisys:notrack")==="1")return true}catch(e){}return navigator.globalPrivacyControl===true})();
+  if(!optOut)try{fetch(SB_URL+"/rest/v1/rpc/track",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",apikey:SB_KEY},body:JSON.stringify({ev:"view",pg:"firmen",sr:s})}).catch(()=>{})}catch(e){}
+  if(window.triTrack){triTrack.start("firmen");triTrack.step("01 Seite geöffnet");
+    const seen=[["benefit","02 Benefit-Pakete gesehen"],["events","03 Events gesehen"],["kontakt","04 Kontakt gesehen"]];
+    if("IntersectionObserver"in window){const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){const m=seen.find(y=>y[0]===x.target.id);if(m)triTrack.step(m[1]);io.unobserve(x.target)}}),{threshold:.5});
+      seen.forEach(([id])=>{const e=document.getElementById(id);if(e)io.observe(e)})}}
+})();
+</script>
+</body>
+</html>
