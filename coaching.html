@@ -26,6 +26,7 @@ a{color:var(--green)}
 .hero .free small{display:block;font-weight:500;font-size:.85rem}
 .hero .cta{display:inline-block;margin-top:12px;color:#fff;font-weight:700;text-decoration:none;border:1.5px solid rgba(255,255,255,.6);border-radius:99px;padding:8px 18px}
 .hero .quote{margin-top:12px;font-style:italic;color:var(--gold)}
+.hero .ki{margin-top:4px;font-size:.88rem;opacity:.85}
 .wrap{max-width:620px;margin:0 auto;padding:0 16px calc(40px + env(safe-area-inset-bottom,0))}
 .promo{background:var(--gold);color:var(--green);border-radius:14px;padding:14px 16px;margin:-14px 0 18px;position:relative;box-shadow:0 4px 14px rgba(0,0,0,.12)}
 .promo b{display:block;font-size:1.05rem}
@@ -53,8 +54,8 @@ textarea{min-height:84px;resize:vertical}
 .opt:has(input:checked){border-color:var(--green);background:#eef5f0}
 .opt small{display:block;color:var(--muted);font-weight:400}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.seg label{border:1.5px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center;cursor:pointer;background:#fff;font-weight:600}
-.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{position:relative;border:1.5px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center;cursor:pointer;background:#fff;font-weight:600}
+.seg input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;left:0;top:0}
 .seg label:has(input:checked){border-color:var(--green);background:var(--green);color:#fff}
 .seg small{display:block;font-weight:400;font-size:.8rem}
 .seg label .gift{display:block;font-size:.72rem;color:var(--gold);font-weight:700}
@@ -78,8 +79,9 @@ textarea{min-height:84px;resize:vertical}
   <img src="icon-180.png" alt="">
   <h1>Coaching mit Maximilian</h1>
   <div class="free" id="free">✓ Kostenlos in der App anmelden<small>Es entstehen keine Kosten. Bezahlt wird erst, wenn du dich nach dem kostenlosen Erstgespräch für ein Coaching entscheidest.</small></div>
-  <p style="margin-top:14px">Individueller Triathlon-Trainingsplan, persönliches Feedback zu jeder Einheit und dein Renntag-Plan, direkt hier in der App.</p>
-  <p class="quote">„Kein Algorithmus. Ein Coach, der selbst an der Startlinie steht.“</p>
+  <p style="margin-top:14px">Individueller Triathlon-Trainingsplan, Feedback zu jeder Einheit und dein Renntag-Plan, direkt hier in der App.</p>
+  <p class="quote">„Ein Coach, der selbst an der Startlinie steht.“</p>
+  <p class="ki">KI hilft mir beim Auswerten, betreut wirst du von mir persönlich.</p>
   <a class="cta" href="#f" data-track="hero:kostenlos-anmelden">Kostenlos anmelden ↓</a>
 </header>
 
@@ -89,7 +91,7 @@ textarea{min-height:84px;resize:vertical}
   <div id="page">
   <h2>Über mich</h2>
   <div class="card">Maximilian Lorbach vom Niederrhein (Raum Mönchengladbach). Seit sieben Jahren Ausdauersportler, Top 20 bei der PTO T100 in London.
-    Mein Schwerpunkt: Pacing, Fueling und die Planung deines Renntags. Jede Einheit kommentiere ich persönlich.</div>
+    Mein Schwerpunkt: Pacing, Fueling und die Planung deines Renntags. Zu jeder Einheit bekommst du Feedback: KI hilft mir beim Auswerten deiner Daten, Plan und Betreuung kommen von mir persönlich.</div>
 
   <h2>So läuft's</h2>
   <ol class="steps">
@@ -211,7 +213,7 @@ textarea{min-height:84px;resize:vertical}
     <a class="btn green" href="./" data-open="fragebogen">Fragebogen ausfüllen</a>
     <a class="btn" id="wa" target="_blank" rel="noopener" style="background:#fff;border:1.5px solid var(--green)">Lieber per WhatsApp</a>
   </section>
-  <p class="fine" style="text-align:center;margin-top:24px">ML Tri Coaching · Maximilian Lorbach · In Busch 18a · 41844 Wegberg · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a> · <a href="agb.html">AGB</a> · <a href="datenschutz.html">Datenschutz</a></p>
+  <p class="fine" style="text-align:center;margin-top:24px">ML Tri Coaching · Maximilian Lorbach · In Busch 18a · 41844 Wegberg · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a> · <a href="impressum.html">Impressum</a> · <a href="agb.html">AGB</a> · <a href="datenschutz.html">Datenschutz</a></p>
 </main>
 
 <script>
@@ -258,7 +260,7 @@ textarea{min-height:84px;resize:vertical}
     const act=promo&&promo.active&&pkg!=="race";
     const gift=act&&promo.kind==="gratis",fnd=act&&(promo.kind==="founding"||(gift&&promo.next&&m<promo.min_months));
     const pct=promo&&(promo.kind==="founding"?promo:promo.next)||{};
-    document.querySelectorAll("[data-g]").forEach(s=>s.textContent=gift&&+s.dataset.g>=promo.min_months?"+1 Monat gratis":"");
+    document.querySelectorAll("[data-g]").forEach(s=>s.textContent=gift&&+s.dataset.g>=promo.min_months?`nur ${s.dataset.g-1} zahlen`:"");
     let t="";
     if(pkg==="online"){const p=PRICE[m]+(addon?29:0);
       t=`<b>${p} € pro Monat</b> · ${m} Monate Laufzeit${addon?" (inkl. Fueling-Add-on)":""}`;
@@ -276,8 +278,10 @@ textarea{min-height:84px;resize:vertical}
   const REF=(new URLSearchParams(location.search).get("ref")||sessionStorage.getItem("trisys:ref")||"").replace(/[^A-Za-z0-9]/g,"").slice(0,12).toUpperCase();if(REF)sessionStorage.setItem("trisys:ref",REF);
   fetch(FN,{headers:{apikey:SB_KEY}}).then(r=>r.json()).then(j=>{
     if(!j.ok||!j.promo||!j.promo.active)return;promo=j.promo;
-    $("promoTitle").textContent=promo.title;$("promoText").textContent=promo.text;
-    $("promoLeft").textContent=`Noch ${promo.left} von ${promo.slots} Plätzen frei`+(promo.until?` · bis ${new Date(promo.until).toLocaleDateString("de-DE")}`:"");
+    const g=promo.kind==="gratis",mm=promo.min_months||6;
+    $("promoTitle").textContent=g?`Launch-Aktion: ${mm} Monate trainieren, nur ${mm-1} zahlen`:promo.title;
+    $("promoText").textContent=g?`Für die ersten ${promo.slots} Anmeldungen mit mindestens ${mm} Monaten Laufzeit ist der letzte Monat gratis.`:promo.text;
+    $("promoLeft").textContent=(promo.left<promo.slots?`Noch ${promo.left} von ${promo.slots} Plätzen frei`:`Nur ${promo.slots} Plätze`)+(promo.until?` · bis ${new Date(promo.until).toLocaleDateString("de-DE")}`:"");
     if(promo.next){const n=document.createElement("div");n.style.cssText="margin-top:8px;font-size:.9rem";
       n.textContent=`Danach: ${promo.next.slots} Plätze mit ${promo.next.percent} % Founding-Rabatt auf die ersten ${promo.next.months} Monate.`;$("promo").append(n)}
     $("promo").hidden=false;update();
@@ -309,7 +313,7 @@ textarea{min-height:84px;resize:vertical}
     // Zustimmung zu AGB, Datenschutz und Gesundheitsdaten fürs Konto festhalten (Nachweis); die App holt es sonst beim ersten Start nach
     try{sessionStorage.setItem("trisys:accept",JSON.stringify({docs:["agb","datenschutz","gesundheit"],ver:LEGAL_VER,via:"coaching"}))}catch(err){}
     $("dName").textContent=body.name.split(" ")[0];
-    if(j.promo){$("dPromo").textContent="🎁 Du hast dir einen Platz in der Aktion gesichert: 1 Monat gratis.";$("dPromo").hidden=false}
+    if(j.promo){$("dPromo").textContent="🎁 Du hast dir einen Platz in der Aktion gesichert: Der letzte Monat deiner Laufzeit ist gratis.";$("dPromo").hidden=false}
     else if(j.founding){$("dPromo").textContent=`🎁 Du bist Founding Athlete: ${j.percent||15} % Rabatt auf die ersten ${j.months||3} Monate.`;$("dPromo").hidden=false}
     const pk={online:"Online-Coaching",fueling:"Fueling-Coaching",race:"Renntag-Fueling-Paket"}[pkg];
     $("wa").href="https://wa.me/"+WA+"?text="+encodeURIComponent(`Hi Maximilian, ich habe mich gerade in der App für ${pk}${body.months?" ("+body.months+" Monate)":""} angemeldet. Wann passt dir ein kurzes Erstgespräch? – ${body.name}`);
