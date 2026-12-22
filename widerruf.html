@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Vertrag widerrufen – ML Tri Coaching</title>
+<meta name="theme-color" content="#00432A">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 Inter,system-ui,-apple-system,sans-serif;background:#f4f6f3;color:#17231d}
+a{color:#00432A}
+header{background:#00432A;color:#fff;padding:calc(20px + env(safe-area-inset-top,0)) 18px 20px}
+header h1{margin:0 auto;max-width:620px;font-size:1.45rem}
+main{max-width:620px;margin:0 auto;padding:8px 16px calc(40px + env(safe-area-inset-bottom,0))}
+.card{background:#fff;border:1px solid #dfe6e1;border-radius:14px;padding:14px 16px;margin:12px 0;display:grid;gap:10px}
+label{font-weight:600;font-size:.9rem}
+input,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid #dfe6e1;border-radius:10px;background:#fff;color:#17231d}
+textarea{min-height:70px}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400}.check input{width:auto;margin:4px 0 0;flex:none}
+.btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#00432A;color:#fff;font:700 16px Inter,system-ui,sans-serif;cursor:pointer}
+.btn:disabled{opacity:.6}.btn.ghost{background:#fff;color:#00432A;border:1.5px solid #00432A}
+.msg{min-height:1.3em;color:#b3261e;font-size:.92rem}
+.fine{font-size:.85rem;color:#5a6a61}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}dt{color:#5a6a61}dd{margin:0;font-weight:600}
+[hidden]{display:none!important}
+@media print{header,.noprint{display:none!important}body{background:#fff}}
+</style>
+</head>
+<body>
+<header><h1>Vertrag widerrufen</h1></header>
+<main>
+  <form id="f" novalidate>
+    <p>Hier kannst du deinen Coaching-Vertrag innerhalb der 14-tägigen Widerrufsfrist widerrufen, ohne Anmeldung und ohne Angabe von Gründen. Die vollständige <a href="coaching.html#widerruf">Widerrufsbelehrung</a> findest du auf der Coaching-Seite.</p>
+    <div class="card">
+      <label for="name">Vor- und Nachname</label><input id="name" name="name" autocomplete="name" required>
+      <label for="email">E-Mail für die Eingangsbestätigung</label><input id="email" name="email" type="email" autocomplete="email" required>
+      <label for="ref">Welcher Vertrag? (freiwillig, z. B. „Online-Coaching 6 Monate, bestätigt am …“)</label><input id="ref" name="ref">
+      <button class="btn" id="go" type="submit">Widerruf bestätigen</button>
+      <div class="msg" id="msg" role="alert"></div>
+      <p class="fine" style="margin:0">Mit dem Klick geht die Erklärung direkt an mich (Maximilian Lorbach, ML Tri Coaching). Alternativ geht auch eine formlose E-Mail an <a href="mailto:kontakt@mltricoaching.de">kontakt@mltricoaching.de</a>.</p>
+    </div>
+    <p class="fine">Willst du nach der Mindestlaufzeit kündigen? <a href="kuendigen.html">Vertrag kündigen</a></p>
+  </form>
+  <section id="done" hidden>
+    <div class="card">
+      <h2 style="margin:0;font-size:1.2rem;color:#00432A">✓ Dein Widerruf ist eingegangen</h2>
+      <dl id="dl"></dl>
+      <p style="margin:0">Ich schicke dir zusätzlich unverzüglich eine Eingangsbestätigung per E-Mail. Bitte speichere diese Seite oder mach einen Screenshot. Die Bestätigung belegt den Eingang deines Widerrufs, nicht dessen Wirksamkeit.</p>
+      <button class="btn ghost noprint" type="button" onclick="print()">Seite drucken / als PDF sichern</button>
+    </div>
+  </section>
+  <p class="fine" style="margin-top:24px">ML Tri Coaching · Maximilian Lorbach · In Busch 18a · 41844 Wegberg · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a></p>
+</main>
+<script>
+(function(){
+  const SB_URL="https://ugfeawsptsrtthjevkha.supabase.co",SB_KEY="sb_publishable_VLHosoZ6CBAq7hq_WnjLTg_8CDWBrqk",KIND="widerruf";
+  const f=document.getElementById("f"),$=id=>document.getElementById(id),esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  f.onsubmit=async e=>{e.preventDefault();const m=t=>$("msg").textContent=t||"",v=n=>(f.elements[n]&&f.elements[n].value||"").trim();
+    if(v("name").length<3)return m("Bitte deinen vollständigen Namen eingeben."),f.elements.name.focus();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("email")))return m("Bitte eine gültige E-Mail eingeben."),f.elements.email.focus();
+    const term=KIND==="kuendigung"?(f.querySelector('input[name=term]:checked')||{}).value:null;
+    if(term==="ausserordentlich"&&!v("reason"))return m("Bitte kurz den Grund für die außerordentliche Kündigung angeben."),f.elements.reason.focus();
+    m("");$("go").disabled=true;
+    let r;try{const res=await fetch(SB_URL+"/rest/v1/rpc/contract_notice",{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY},
+      body:JSON.stringify({kind:KIND,name:v("name"),email:v("email"),contract_ref:v("ref"),term,reason:KIND==="kuendigung"?v("reason"):null})});
+      r=await res.json().catch(()=>null);if(!res.ok||!r||!r.id)throw new Error(r&&r.message||"")}
+    catch(err){$("go").disabled=false;return m("Das hat nicht geklappt. Bitte nochmal versuchen oder eine E-Mail an kontakt@mltricoaching.de schicken.")}
+    const at=new Date(r.at),rows=[["Erklärung",KIND==="widerruf"?"Widerruf des Coaching-Vertrags":"Kündigung des Coaching-Vertrags"],["Name",r.name],["E-Mail",r.email]];
+    if(r.contract_ref)rows.push(["Vertrag",r.contract_ref]);if(r.term)rows.push(["Art",r.term==="ausserordentlich"?"außerordentlich":"ordentlich zum nächstmöglichen Zeitpunkt"]);
+    rows.push(["Eingang",at.toLocaleDateString("de-DE")+", "+at.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})+" Uhr"],["Vorgangsnummer",(KIND==="widerruf"?"W-":"K-")+r.id]);
+    $("dl").innerHTML=rows.map(x=>`<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join("");
+    f.hidden=true;$("done").hidden=false;scrollTo(0,0)};
+})();
+</script>
+</body>
+</html>

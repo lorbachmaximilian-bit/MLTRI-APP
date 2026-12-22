@@ -43,7 +43,8 @@ details{background:var(--surface);border:1px solid var(--line);border-radius:12p
 summary{cursor:pointer;padding:12px 0;font-weight:600;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"+";float:right;color:var(--muted)}details[open] summary::after{content:"–"}
-details>div{padding-bottom:12px;font-size:.93rem}details ul{padding-left:20px;margin:6px 0}
+details>div{padding-bottom:12px;font-size:.93rem}
+details.more{margin:0;border-style:dashed}details.more summary{font-weight:600;font-size:.9rem}details ul{padding-left:20px;margin:6px 0}
 form .card{display:grid;gap:10px}
 label{font-weight:600;font-size:.9rem}
 input,select,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
@@ -66,6 +67,7 @@ textarea{min-height:84px;resize:vertical}
 .sum b{color:var(--green)}
 .btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:var(--gold);color:var(--green);font:700 16px Inter,system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer;margin-top:8px}
 .btn.green{background:var(--green);color:#fff}
+.btn.wa{background:#fff;border:1.5px solid var(--green);margin:0 0 12px;font-size:15px}
 .btn:disabled{opacity:.6}
 .msg{min-height:1.3em;color:#b3261e;font-size:.92rem;margin-top:6px}
 .fine{font-size:.82rem;color:var(--muted)}
@@ -117,9 +119,9 @@ textarea{min-height:84px;resize:vertical}
   <h2 id="bedingungen">Vertrag und Bedingungen</h2>
   <details id="terms"><summary>Vertragsbedingungen</summary><div>
     <ul>
-      <li><b>Zustandekommen:</b> Deine Anmeldung hier ist eine Anfrage. Der Coaching-Vertrag kommt erst zustande, wenn wir uns nach dem kostenlosen Erstgespräch beide dafür entscheiden. Den vollständigen Vertrag bekommst du vor Beginn.</li>
+      <li><b>Zustandekommen:</b> Deine Anmeldung hier ist eine Anfrage. Der Coaching-Vertrag kommt erst zustande, wenn wir uns nach dem kostenlosen Erstgespräch beide dafür entscheiden. Den vollständigen Vertrag bekommst du in der App und bestätigst ihn dort. Erst dann entscheidest du auch, ob das Coaching schon vor Ende der Widerrufsfrist starten soll.</li>
       <li><b>Laufzeit:</b> 3, 6 oder 12 Monate, danach läuft das Coaching monatlich weiter.</li>
-      <li><b>Kündigung:</b> nach der Mindestlaufzeit mit 14 Tagen Frist zum Monatsende. Bei längerer Verletzung oder Krankheit gibt es ein Sonderkündigungsrecht.</li>
+      <li><b>Kündigung:</b> nach der Mindestlaufzeit mit 14 Tagen Frist zum Monatsende, jederzeit über den Button <a href="kuendigen.html">Vertrag kündigen</a>. Bei längerer Verletzung oder Krankheit gibt es ein Sonderkündigungsrecht.</li>
       <li><b>Was ich von dir brauche:</b> ehrliche Rückmeldung, schnelle Info bei Verletzung oder Krankheit und Zugriff auf deine Trainingsdaten (z. B. über intervals.icu).</li>
       <li><b>Erreichbarkeit:</b> Anfragen beantworte ich werktags innerhalb von 24 Stunden.</li>
       <li><b>Ausrüstung:</b> Eine GPS-Uhr mit Herzfrequenz reicht. Leistungsmesser sind hilfreich, aber kein Muss.</li>
@@ -128,7 +130,8 @@ textarea{min-height:84px;resize:vertical}
   <details id="widerruf"><summary>Widerrufsbelehrung</summary><div>
     <p><b>Widerrufsrecht.</b> Du hast das Recht, binnen vierzehn Tagen ohne Angabe von Gründen den Coaching-Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses.
     Um dein Widerrufsrecht auszuüben, musst du mir (Maximilian Lorbach, ML Tri Coaching, In Busch 18a, 41844 Wegberg, kontakt@mltricoaching.de, +49 160 92033873) mittels einer eindeutigen Erklärung (z. B. Brief oder E-Mail) über deinen Entschluss informieren, den Vertrag zu widerrufen. Zur Wahrung der Frist reicht es aus, dass du die Mitteilung vor Ablauf der Frist absendest.</p>
-    <p><b>Folgen des Widerrufs.</b> Wenn du den Vertrag widerrufst, zahle ich dir alle Zahlungen, die ich von dir erhalten habe, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurück, an dem die Mitteilung über deinen Widerruf bei mir eingegangen ist. Dafür verwende ich dasselbe Zahlungsmittel, das du bei der Zahlung eingesetzt hast, es sei denn, wir vereinbaren ausdrücklich etwas anderes. Hast du verlangt, dass das Coaching während der Widerrufsfrist beginnen soll, so hast du mir einen angemessenen Betrag zu zahlen, der dem Anteil der bis zum Widerruf bereits erbrachten Leistungen entspricht.</p></div></details>
+    <p><b>Folgen des Widerrufs.</b> Wenn du den Vertrag widerrufst, zahle ich dir alle Zahlungen, die ich von dir erhalten habe, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurück, an dem die Mitteilung über deinen Widerruf bei mir eingegangen ist. Dafür verwende ich dasselbe Zahlungsmittel, das du bei der Zahlung eingesetzt hast, es sei denn, wir vereinbaren ausdrücklich etwas anderes. Hast du verlangt, dass das Coaching während der Widerrufsfrist beginnen soll, so hast du mir einen angemessenen Betrag zu zahlen, der dem Anteil der bis zum Widerruf bereits erbrachten Leistungen entspricht.</p>
+    <p><a class="btn green" href="widerruf.html" style="margin-top:4px">Vertrag widerrufen</a></p></div></details>
   <details><summary>Datenschutz</summary><div>
     <p>Mit der Anmeldung speichere ich deine Angaben (Name, Kontakt, Ziele, Trainingsinfos), um das Erstgespräch vorzubereiten und dich zu betreuen. Die Daten liegen bei Supabase in Frankfurt (EU).</p>
     <p>Diese Seite zählt anonym, welche Buttons genutzt werden und bis zu welchem Schritt Besucher kommen, ohne Cookies und ohne deine Eingaben. Details und Abschalten in der <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>. Es gelten die <a href="agb.html" target="_blank" rel="noopener">AGB</a>.</p></div></details>
@@ -136,6 +139,7 @@ textarea{min-height:84px;resize:vertical}
 
   <form id="f" novalidate>
     <h2 id="anmelden">Jetzt kostenlos anmelden</h2>
+    <a class="btn wa" id="waq" target="_blank" rel="noopener" data-track="formular:whatsapp-frage">Erst mal nur eine Frage? Schreib mir per WhatsApp</a>
     <div class="card">
       <label>Was möchtest du buchen?</label>
       <div class="opts">
@@ -165,6 +169,7 @@ textarea{min-height:84px;resize:vertical}
 
     <div class="card">
       <label for="goal">Dein Ziel</label><input id="goal" name="goal" placeholder="z. B. 70.3 Duisburg unter 5 h">
+      <details class="more"><summary>Mehr über dich (freiwillig, geht auch später im Fragebogen)</summary><div style="display:grid;gap:10px">
       <div class="row2">
         <div><label for="race_date">Wettkampfdatum</label><input id="race_date" name="race_date" type="date"></div>
         <div><label for="hours">Zeit pro Woche</label><select id="hours" name="hours"><option value="">–</option><option>bis 5 h</option><option>5–8 h</option><option>8–12 h</option><option>über 12 h</option></select></div>
@@ -172,6 +177,7 @@ textarea{min-height:84px;resize:vertical}
       <label for="level">Erfahrung</label><select id="level" name="level"><option value="">–</option><option>Einsteiger</option><option>Schon Wettkämpfe gemacht</option><option>Ambitioniert / Langdistanz</option></select>
       <label for="devices">Uhr / Geräte</label><input id="devices" name="devices" placeholder="z. B. Garmin Forerunner 265, Wattmesser, Rolle">
       <label for="message">Noch etwas, das ich wissen sollte?</label><textarea id="message" name="message" placeholder="Verletzungen, Arbeitszeiten, Fragen …"></textarea>
+      </div></details>
     </div>
 
     <div class="card">
@@ -181,9 +187,8 @@ textarea{min-height:84px;resize:vertical}
     </div>
 
     <div class="card">
-      <label class="check"><input type="checkbox" name="accept_terms" required> <span>Ich akzeptiere die <a href="agb.html" target="_blank" rel="noopener">AGB</a> (inkl. <a href="#terms" data-open="terms">Vertragsbedingungen</a>) und habe die <a href="#widerruf" data-open="widerruf">Widerrufsbelehrung</a> gelesen.</span></label>
+      <label class="check"><input type="checkbox" name="accept_terms" required> <span>Ich akzeptiere die <a href="agb.html" target="_blank" rel="noopener">AGB</a> für die Nutzung der App.</span></label>
       <label class="check"><input type="checkbox" name="accept_privacy" required> <span>Ich habe die <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a> gelesen und willige ein, dass meine Angaben, auch Gesundheits- und Trainingsdaten (z. B. Herzfrequenz, Schlaf, Beschwerden), für das Coaching verarbeitet werden. Widerruf jederzeit möglich.</span></label>
-      <label class="check"><input type="checkbox" name="early_start"> <span>Das Coaching darf schon vor Ablauf der 14-tägigen Widerrufsfrist starten. (Freiwillig. Bei einem Widerruf zahle ich dann anteilig für die schon erbrachte Leistung.)</span></label>
       <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
       <button class="btn" id="go" data-track="formular:absenden">Kostenlos anmelden</button>
       <div class="msg" id="msg" role="alert"></div>
@@ -213,7 +218,7 @@ textarea{min-height:84px;resize:vertical}
     <a class="btn green" href="./" data-open="fragebogen">Fragebogen ausfüllen</a>
     <a class="btn" id="wa" target="_blank" rel="noopener" style="background:#fff;border:1.5px solid var(--green)">Lieber per WhatsApp</a>
   </section>
-  <p class="fine" style="text-align:center;margin-top:24px">ML Tri Coaching · Maximilian Lorbach · In Busch 18a · 41844 Wegberg · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a> · <a href="impressum.html">Impressum</a> · <a href="agb.html">AGB</a> · <a href="datenschutz.html">Datenschutz</a></p>
+  <p class="fine" style="text-align:center;margin-top:24px">ML Tri Coaching · Maximilian Lorbach · In Busch 18a · 41844 Wegberg · <a href="https://mltricoaching.de" target="_blank" rel="noopener">mltricoaching.de</a> · <a href="impressum.html">Impressum</a> · <a href="widerruf.html">Vertrag widerrufen</a> · <a href="kuendigen.html">Vertrag kündigen</a> · <a href="agb.html">AGB</a> · <a href="datenschutz.html">Datenschutz</a></p>
 </main>
 
 <script>
@@ -223,6 +228,7 @@ textarea{min-height:84px;resize:vertical}
   const FN=SB_URL+"/functions/v1/coaching-signup";
   const WA="4916092033873";
   const PRICE={3:99,6:89,12:79};
+  document.getElementById("waq").href="https://wa.me/"+WA+"?text="+encodeURIComponent("Hi Maximilian, ich habe eine kurze Frage zum Coaching: ");
   const LEGAL_VER="2026-12-18"; // Stand von agb.html / datenschutz.html (gleich wie im Lader index.html)
   const f=document.getElementById("f"),$=id=>document.getElementById(id);
   let promo=null;
@@ -301,7 +307,7 @@ textarea{min-height:84px;resize:vertical}
     const body={name:v("name"),email:v("email").toLowerCase(),password:f.elements.password.value,phone:v("phone"),package:pkg,
       months:pkg==="race"?null:+f.elements.months.value,fueling_addon:pkg==="online"&&f.elements.fueling_addon.checked,extras,
       goal:v("goal"),race_date:v("race_date"),level:v("level"),hours:v("hours"),devices:v("devices"),message:v("message"),
-      accept_terms:true,accept_privacy:true,early_start:f.elements.early_start.checked,website:v("website"),ref_code:REF};
+      accept_terms:true,accept_privacy:true,early_start:false,website:v("website"),ref_code:REF};
     let j={};
     try{const r=await fetch(FN,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY},body:JSON.stringify(body)});j=await r.json().catch(()=>({}))}
     catch(err){j={error:"Keine Internetverbindung."}}
