@@ -1151,6 +1151,7 @@ function renderPlan(){
     <div class="stat"><b class="num">${fmtK(totK)}</b><span>kcal geplant</span></div>
     <div class="stat"><b class="num">${d}/${n}</b><span>erledigt · ${keys} Key</span></div></div>`;
   if(iso(mondayOf(new Date()))!==iso(ws))h+=`<button class="add" style="margin:-4px 0 12px" data-act="wtoday">Zur aktuellen Woche</button>`;
+  h+=sampleWeekCard();
   days.forEach((x,i)=>{
     h+=`<section class="day${x.key===today?" today":""}"><div class="dayhead"><h3>${WDL[i]} ${fmtDate(x.dt)}</h3>${x.key===today?'<span class="today-pill">heute</span>':""}${raceDayFlags(x.key)}
       <span class="meta num">${x.lm?"✓ "+fmtDur(x.lm)+" · ":""}${x.ss.length?fmtDur(x.dm)+" geplant · "+fmtK(x.dk)+" kcal":"Ruhetag"}</span></div>
@@ -1164,6 +1165,29 @@ function renderPlan(){
     h+=`<button class="add" data-act="addsess" data-date="${x.key}">+ Einheit</button></section>`});
   return h}
 
+// Beispielwoche: nur zum Anschauen für neue Coaching-Athleten ohne eigenen Plan.
+// Wird NICHT gespeichert: kein plan/-Dokument, also kein Abgleich mit intervals.icu/Uhr, keine Plan-Vorschläge, keine Statistik.
+const SAMPLE_WEEK=[
+  ["Mo","","Ruhetag",""],
+  ["Di","run","Lockerer Lauf mit Steigerungen","45 min · 6 × 20 s locker schneller"],
+  ["Mi","swim","Technik-Schwimmen","45 min · Technikübungen + ruhige Wiederholungen"],
+  ["Do","bike","Rad auf der Rolle: Schwelle","60 min · 3 × 10 min zügig, dazwischen locker"],
+  ["Fr","strength","Kraft & Stabi","30 min · Rumpf, Hüfte, Beine"],
+  ["Sa","bike","Lange Ausfahrt","2:00 h · gleichmäßig im Grundlagenbereich"],
+  ["So","run","Langer Lauf","1:10 h · ruhig, Verpflegung üben"]];
+function hasOwnPlan(){for(const d of S.plan.values())if((d.sessions||[]).length)return true;return false}
+function sampleWeekCard(){
+  if(actingAs()||!window.triClient)return"";
+  if(S.ccoach===undefined){S.ccoach=null;loadClientStart();return""}
+  if(!S.ccoach||hasOwnPlan()||(S.cstart||{}).hideSample)return"";
+  return `<div class="card" style="margin-bottom:12px;border:2px dashed var(--line)">
+    <div class="row between" style="align-items:flex-start;gap:8px"><b>👀 So sieht ein Trainingsplan aus</b><button class="iconbtn" type="button" data-act="hidesample" aria-label="Beispiel ausblenden">✕</button></div>
+    <div class="tag" style="margin:6px 0 10px"><b>Nur ein Anschauungsbeispiel, keine Trainingsempfehlung für dich.</b> Bitte nicht nachtrainieren. Deinen eigenen Plan erstelle ich nach unserem Erstgespräch, passend zu deinem Ziel und deiner Gesundheit. Bei Vorerkrankungen oder Beschwerden starten wir erst mit ärztlicher Freigabe.</div>
+    ${SAMPLE_WEEK.map(([d,sp,t,x])=>`<div class="row" style="gap:10px;align-items:stretch;padding:5px 0;opacity:.85">
+      <span class="tag num" style="width:24px;flex:none;padding-top:2px">${d}</span>
+      <div style="width:4px;border-radius:2px;flex:none;background:${sp?sportColor(sp):"var(--line)"}"></div>
+      <div style="flex:1;min-width:0">${sp?`<b>${esc(t)}</b><div class="tag">${esc(SPORTS[sp]||"")} · ${esc(x)}</div>`:`<span class="tag">${esc(t)}</span>`}</div></div>`).join("")}
+    <div class="tag" style="margin-top:8px">Dein echter Plan erscheint dann hier im Kalender, und auf Wunsch kommen die Einheiten automatisch auf deine Sportuhr.</div></div>`}
 const INT_L={locker:"Locker",moderat:"Moderat",hart:"Hart"};
 function wIntensity(w){if(w.intensity&&INT_L[w.intensity])return w.intensity;
   if(w.sport==="strength")return "moderat";
@@ -2132,7 +2156,7 @@ async function loadClientStart(){
     S.cq=q.exists?q.data():null;S.cstart=st.exists?st.data():{}}catch(e){S.cq=S.cq||null;S.cstart=S.cstart||{}}
   if(window.triClient){try{S.ccoach=await window.triClient.coach()}catch(e){S.ccoach=null}
     if(S.ccoach)try{S.cslots=await window.triClient.slots()}catch(e){S.cslots=[]}}
-  if(S.view==="profile")render()}
+  if(S.view==="profile"||S.view==="plan")render()}
 function startSteps(){
   const st=S.cstart||{},mine=(S.cslots||[]).filter(x=>x.mine&&x.status!=="abgesagt");
   return[
@@ -2265,6 +2289,7 @@ document.getElementById("main").addEventListener("click",e=>{
   if(a==="wprev"){S.weekStart=addDays(S.weekStart,-7);render()}
   else if(a==="wnext"){S.weekStart=addDays(S.weekStart,7);render()}
   else if(a==="wtoday"){S.weekStart=mondayOf(new Date());render()}
+  else if(a==="hidesample"){const st={...(S.cstart||{}),hideSample:true};S.cstart=st;render();if(S.db)Promise.resolve().then(()=>S.db.doc("coaching/start").set(st)).catch(()=>{})}
   else if(a==="mcheck")morningSheet();
   else if(a==="mapply")morningApply(+t.dataset.i);
   else if(a==="mundo")morningUndo(+t.dataset.i);
