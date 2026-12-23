@@ -540,6 +540,9 @@ function startRide(w,date,sessionId){
 function rlog(k,v){if(R){R.lg=R.lg||[];if(R.lg.length<1500)R.lg.push([R.el,k,v])}}
 function rideDiagSave(){if(!R||!S.db||!R.el)return;R.did=R.did||("d"+Date.now().toString(36));const tr=[];for(let i=0;i<R.smp.length;i+=5){const a=R.smp.slice(i,i+5);tr.push([i,Math.round(a.reduce((x,y)=>x+y.p,0)/a.length),Math.round(a.reduce((x,y)=>x+y.c,0)/a.length),a[0].t||0])}
   try{S.db.doc("ridediag/"+R.did).set({date:R.date,start:R.t0||"",title:R.w.name,mode:BT.mode||"",dev:BT.dev&&BT.dev.name||"",el:R.el,zero:BT.zero||0,gaps:BT.gaps||0,ua:(navigator.userAgent||"").slice(0,120),events:R.lg||[],trace:tr})}catch(e){console.warn("diag",e)}}
+// Uhr der Fahrt: richtet sich nach der echten Zeit, nicht nach der Zahl der Timer-Aufrufe (iPad/Bluefy drosseln Timer,
+// dadurch lief die App am 23.12. nach 90 min 20 s hinter der Uhr). Verpasste Sekunden werden nachgeholt.
+function rideClock(){if(!R||!R.run)return;const n=Date.now();if(!R.tAt)R.tAt=n;let k=0;while(n-R.tAt>=1000&&k<900){R.tAt+=1000;k++;rideTick();if(!R||!R.run)break}}
 function rideTick(){if(!R||!R.run)return;const s=R.steps[R.idx];R.el++;R.stepT++;btKeep();
   const live=Date.now()-BT.t<4000;
   // ERG-Kontrolle: liegen die Watt nach der Anlaufzeit eines Schritts dauerhaft >12 % neben dem Ziel, regelt der Trainer nicht. Dann Hinweis + Zielwert alle 5 s neu senden.
@@ -653,7 +656,7 @@ function drawRide(finished){
   on("close",()=>{if(R.el&&!done&&!confirm("Fahrt verwerfen?"))return;stopRide()});
   on("trainer",()=>{BT.status="Suche Trainer …";drawRide();btTrainer().catch(e=>{BT.status=e.message==="nobt"?"Bluetooth nicht verfügbar":(e.name==="NotFoundError"||/cancel/i.test(e.message||"")?"Keinen Trainer gewählt":"Verbindung fehlgeschlagen ("+btErr(e)+"). Tipp: Tacx-App, Zwift & Co. auf allen Geräten schließen, Trainer kurz stromlos machen, dann nochmal.");drawRide()})});
   on("hr",()=>btHR().catch(e=>{BT.status="Pulsgurt: "+btErr(e);drawRide()}));
-  on("play",()=>{R.run=!R.run;if(R.run){if(!RT)RT=setInterval(rideTick,1000);btApply();beep(1,880)}drawRide()});
+  on("play",()=>{R.run=!R.run;if(R.run){R.tAt=Date.now();if(!RT)RT=setInterval(rideClock,250);btApply();beep(1,880)}drawRide()});
   on("skip",()=>{R.idx++;R.stepT=0;R.lap=R.smp.length;if(R.idx>=R.steps.length){R.run=false;drawRide(true);return}btApply();drawRide()});
   on("minus",()=>{if(R.erg)R.off=Math.max(-30,R.off-5);else R.grade=Math.max(-5,R.grade-1);btApply();drawRide()});
   on("plus",()=>{if(R.erg)R.off=Math.min(20,R.off+5);else R.grade=Math.min(15,R.grade+1);btApply();drawRide()});
