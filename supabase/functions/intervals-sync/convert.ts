@@ -77,11 +77,18 @@ function target(sport: string, st: Step, p: Profile): string {
   return "";
 }
 
+// Schritt-Art ausdrücklich setzen, sonst rät intervals.icu sie aus dem Ziel. Pausen beim Schwimmen
+// als intensity=rest: Garmin zeigt sie dann als Erholung mit Countdown statt als Schwimmschritt.
+const INTENSITY: Record<string, string> = { warmup: "warmup", cooldown: "cooldown", rest: "recovery", recovery: "recovery" };
+const restLine = (s: number) => `- Pause ${dur(s)} intensity=rest`;
+
 function stepLines(sport: string, st: Step, p: Profile): string[] {
   const len = st.dist ? `${Math.round(st.dist)}mtr` : st.dur ? dur(st.dur) : "";
   if (!len) return [];
-  const out = [`- ${cue(st, sport)} ${len} ${target(sport, st, p)}`.trimEnd()];
-  if (sport === "swim" && st.rest) out.push(`- Pause ${dur(st.rest)}`);
+  const isRest = st.type === "rest" || st.type === "recovery";
+  const it = sport === "swim" && isRest ? "rest" : INTENSITY[st.type || ""];
+  const out = [`- ${cue(st, sport)} ${len} ${target(sport, st, p)}${it ? " intensity=" + it : ""}`.replace(/\s+/g, " ").trimEnd()];
+  if (sport === "swim" && st.rest) out.push(restLine(st.rest));
   return out;
 }
 
@@ -101,7 +108,13 @@ export function workoutText(w: Workout, p: Profile): string {
   for (const st of w.steps || []) {
     if (st.kind === "repeat") {
       const lines = flatten(st.steps || []).flatMap((s) => stepLines(sport, s, p));
-      if (lines.length) blocks.push(`${st.count || 1}x\n${lines.join("\n")}`);
+      if (!lines.length) continue;
+      // Garmin überspringt die letzte Pause einer Wiederholung. Beim Schwimmen darum die letzte
+      // Runde ausschreiben: (N-1)x Block, dann die letzte Runde einzeln mit ihrer Pause.
+      const n = st.count || 1;
+      if (sport === "swim" && n > 1 && lines[lines.length - 1].includes("intensity=rest")) {
+        blocks.push(`${n - 1 > 1 ? `${n - 1}x\n` : ""}${lines.join("\n")}`, lines.join("\n"));
+      } else blocks.push(`${n}x\n${lines.join("\n")}`);
     } else {
       const lines = stepLines(sport, st, p);
       if (lines.length) blocks.push(lines.join("\n"));
