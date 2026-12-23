@@ -60,6 +60,9 @@ function safeUnits(t: string, sport: string): string {
 function target(sport: string, st: Step, p: Profile): string {
   if (sport === "bike" && st.lo) {
     const lo = Math.round(st.lo), hi = Math.round(st.hi || st.lo);
+    // Aufwärmen/Ausfahren mit Bereich = Rampe (wie in der App und im Garmin/Zwift-Export): auf, bzw. ab
+    if (lo !== hi && st.type === "warmup") return `ramp ${lo}-${hi}%`;
+    if (lo !== hi && st.type === "cooldown") return `ramp ${hi}-${lo}%`;
     return lo === hi ? `${lo}%` : `${lo}-${hi}%`;
   }
   if (sport === "run" && st.lo) {
