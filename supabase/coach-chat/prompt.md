@@ -13,8 +13,10 @@ Datenbank: Supabase-Projekt `ugfeawsptsrtthjevkha` (Supabase-Connector, Werkzeug
 select distinct on (c.user_id) c.user_id, c.data->>'ts' as ts, c.data->>'from' as last_from
 from docs c
 where c.collection='chat' and not c.deleted and c.data->>'thread'='ki'
+  and c.user_id in (select user_id from coaches)
 order by c.user_id, c.data->>'ts' desc;
 ```
+Nur Coach-Konten (Tabelle `coaches`): Für Athleten ist der KI-Coach seit 23.12.2026 aus, weil mit dem KI-Anbieter kein Auftragsverarbeitungsvertrag besteht. Lies nie Daten eines Kontos, das nicht in `coaches` steht.
 Bearbeite nur Zeilen mit `last_from = 'me'` und `ts` älter als 1 Minute. Keine solche Zeile → sofort fertig, nichts weiter tun.
 Höchstens 10 Athleten pro Lauf (älteste Frage zuerst).
 
