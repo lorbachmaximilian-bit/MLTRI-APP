@@ -476,11 +476,18 @@ async function btTrainer(){
   let g,last;for(let i=0;i<3;i++){try{g=await dev.gatt.connect();break}catch(e){last=e;await btSleep(800)}}
   if(!g){const x=new Error("Verbinden – "+btErr(last));throw x}
   BT.dev=dev;BT.zero=0;BT.gaps=0;BT.lastPkt=0;BT.lastW=null;BT.lastG=null;BT.lost=false;BT.foreign=null;BT.lim=0;await btSleep(400);
-  dev.addEventListener("gattserverdisconnected",()=>{rlog("X",0);BT.mode=null;BT.cp=null;BT.fec=null;BT.status="Trainer getrennt – nochmal verbinden";drawRide()});
+  if(!dev._rcOn){dev._rcOn=true;dev.addEventListener("gattserverdisconnected",()=>{rlog("X",0);BT.mode=null;BT.cp=null;BT.fec=null;BT.status="Trainer getrennt – verbinde neu …";if(R&&R.run)beep(3,440);drawRide();btReconnect(dev)})}
   let fErr=null;
   try{await btFTMS(g)}catch(e){fErr=e;console.warn(e);BT.cp=null;BT.mode=null}
   if(!BT.mode){try{await btFEC(g)}catch(e){try{dev.gatt.disconnect()}catch(_){}throw new Error(btErr(fErr)+" | "+btErr(e))}}
   BT.status=(dev.name||"Trainer")+" verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";if(R)btApply();drawRide()}
+// Verbindung weg (Protokoll 23.12.: Tacx Flux trennte nach 45 s): automatisch bis zu 8× neu verbinden und das ERG-Ziel wieder setzen.
+async function btReconnect(dev){if(BT.rc||!dev||!dev.gatt)return;BT.rc=true;
+  for(let i=0;i<8&&R;i++){await btSleep(i?3000:800);if(BT.mode)break;
+    try{const g=await dev.gatt.connect();await btSleep(400);try{await btFTMS(g)}catch(e){BT.cp=null;BT.mode=null;await btFEC(g)}
+      rlog("R",i+1);BT.lastW=null;BT.lastG=null;BT.status=(dev.name||"Trainer")+" wieder verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";BT.rc=false;btApply();drawRide();return}
+    catch(e){rlog("RE",btErr(e).slice(0,40))}}
+  BT.rc=false;if(!BT.mode){BT.status="Trainer getrennt. Bitte „Trainer verbinden“ tippen. Tacx-App, Zwift und andere Trainings-Apps auf allen Geräten ganz schließen, die schnappen sich sonst den Trainer.";drawRide()}}
 async function btHR(){
   if(!navigator.bluetooth)throw new Error("nobt");
   const dev=await btStep("Gerät wählen",()=>navigator.bluetooth.requestDevice({filters:[{services:[HR_SVC]}],optionalServices:[HR_SVC]}));
