@@ -11,7 +11,8 @@ Datenbank: Supabase-Projekt `ugfeawsptsrtthjevkha` (Supabase-Connector, Werkzeug
 ## 1. Arbeit finden (eine Abfrage)
 `heute` = Datum in Europe/Berlin.
 ```sql
-with ath as (select user_id from coaches union select client_id from coach_clients where client_id is not null),
+-- Nur Coach-Konten: Für Athleten ist die KI seit 23.12.2026 aus (kein Auftragsverarbeitungsvertrag mit dem KI-Anbieter).
+with ath as (select user_id from coaches),
 d as (select to_char(now() at time zone 'Europe/Berlin','YYYY-MM-DD') as heute,
              extract(hour from now() at time zone 'Europe/Berlin')*60+extract(minute from now() at time zone 'Europe/Berlin') as minute)
 select a.user_id, d.heute, d.minute,

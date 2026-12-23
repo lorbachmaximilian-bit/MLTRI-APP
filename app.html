@@ -923,6 +923,7 @@ function mToday(){return iso(new Date())}
 function morningCard(){
   const day=mToday(),m=S.morning&&S.morning.get(day),c=S.mcheck&&S.mcheck.get(day);
   const ckBtn=c?`<button class="btn ghost sm" data-act="mcheck">Morgen-Check ✓ ändern</button>`:`<button class="btn sm" data-act="mcheck">Morgen-Check ausfüllen</button>`;
+  if(!m&&!kiOn())return"";
   if(!m)return`<div class="card mcard"><div class="mh"><div class="mamp grau">☀</div><div><b style="font-size:.92rem">Morgen-Update</b>
     <div class="d">${c?"Danke für deinen Check. Dein Coach meldet sich bei der Morgenrunde (gegen 7:47 Uhr) mit Tagesform und Vorschlägen.":"Wie bist du heute drauf? Der Check dauert 20 Sekunden. Zusammen mit Ruhepuls, Schlaf und Belastung kommt dann dein Update mit Vorschlägen für heute."}</div></div></div>
     <div style="margin-top:10px">${ckBtn}</div></div>`;
@@ -1466,7 +1467,7 @@ function renderFeedback(){
     h+=`<div class="card" data-act="openfb" data-id="${esc(id)}" style="cursor:pointer"><div class="row between"><div class="t">${esc(d.title||SPORTS[d.sport]||"Einheit")}${fbBadge(id)}</div><span class="tag num">${WD[(dt.getDay()+6)%7]} ${fmtDate(dt)}</span></div>
       ${c?`<div class="d" style="margin-top:4px">${esc(fbShort(c.text))}</div>`:""}</div>`});h+=`</div>`}
   h+=`<h3 class="sectiontitle">Wochenfeedback</h3>`;
-  if(!S.feedback.length)return h+`<div class="empty">Noch kein Wochenfeedback. Claude schreibt es jeden Sonntag hier hinein.</div>`;
+  if(!S.feedback.length)return h+`<div class="empty">Noch kein Wochenfeedback. Dein Coach schreibt es jeden Sonntag hier hinein.</div>`;
   h+=`<div class="list">`;
   S.feedback.forEach(f=>{const ws=parseIso(f.id),we=addDays(ws,6);const L=(t,a)=>a&&a.length?`<div class="lbl">${t}</div><ul>${a.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
     h+=`<div class="card fb"><h3>${esc(f.title||"Wochenfeedback")}</h3><div class="wk">${fmtDate(ws)} – ${fmtDate(we)}${we.getFullYear()}${f.rating?" · "+esc(f.rating):""}</div>
@@ -3372,10 +3373,13 @@ S.chat=new Map();S.chatread={};
 const chatAll=()=>[...(S.chat||new Map()).values()].filter(m=>m&&m.text&&m.ts).sort((a,b)=>a.ts.localeCompare(b.ts));
 const chatOf=t=>chatAll().filter(m=>(m.thread||"coach")===t);
 const chatHasCoach=()=>!!actingAs()||!!S.ccoach;
-function chatThread(){if(!chatHasCoach())return"ki";return CH.thread||"coach"}
+// KI-Coach nur für Coach-Konten (Datenschutz: kein AVV mit dem KI-Anbieter für Athletendaten, seine Entscheidung 23.12.2026)
+const kiOn=()=>!!(S.coach&&S.coach.coach);
+const kiTab=()=>!!actingAs()||kiOn();
+function chatThread(){if(!chatHasCoach())return kiOn()?"ki":"coach";if(!kiTab())return"coach";return CH.thread||"coach"}
 function chatReadMe(){return(S.chatread&&S.chatread.me)||{}}
 function chatUnread(t){const r=chatReadMe()[t]||"";return chatOf(t).filter(m=>m.from!=="me"&&m.ts>r).length}
-function chatUnreadAll(){if(actingAs())return 0;return chatUnread("ki")+(S.ccoach?chatUnread("coach"):0)}
+function chatUnreadAll(){if(actingAs())return 0;return(kiOn()?chatUnread("ki"):0)+(S.ccoach?chatUnread("coach"):0)}
 function chatMarkRead(){if(!S.db||S.view!=="chat"||document.hidden)return;if(!actingAs()&&window.triClient&&!CH.coachKnown)return;const t=chatThread(),list=chatOf(t);if(!list.length)return;const last=list[list.length-1].ts;
   if(actingAs()){if(t!=="coach")return;const r=(S.chatread&&S.chatread.coach)||{};if((r.ts||"")>=last)return;const d={ts:last};S.chatread.coach=d;S.db.doc("chatread/coach").set(d).catch(()=>{});return}
   const r=chatReadMe();if((r[t]||"")>=last)return;const d={...r,[t]:last};S.chatread.me=d;S.db.doc("chatread/me").set(d).catch(()=>{})}
@@ -3393,13 +3397,13 @@ function renderChat(){
       <div style="text-align:right;flex:none"><div class="d">${r.last_ts?chatTime(r.last_ts):""}</div>${r.unread?`<span class="cbadge">${r.unread}</span>`:""}</div></button>`).join("")}</div>`;
     h+=`<h3 class="sectiontitle">Dein KI-Coach</h3>`}
   const t=chatThread();
-  if(chatHasCoach()&&!isCoach()){const n=k=>{const u=chatUnread(k);return!actingAs()&&u?` <span class="cbadge">${u}</span>`:""};
+  if(chatHasCoach()&&!isCoach()&&kiTab()){const n=k=>{const u=chatUnread(k);return!actingAs()&&u?` <span class="cbadge">${u}</span>`:""};
     h+=`<div class="seg" style="margin-bottom:10px"><button type="button" data-chatt="coach" class="${t==="coach"?"on":""}">${actingAs()?"Coach-Chat":"Coach"}${n("coach")}</button><button type="button" data-chatt="ki" class="${t==="ki"?"on":""}">KI-Coach${n("ki")}</button></div>`}
   const list=chatOf(t);
   const intro=t==="ki"
     ?(actingAs()?"Hier siehst du, was dein Athlet den KI-Coach gefragt hat. Antworten kannst du im Coach-Chat."
       :"Frag den KI-Coach alles zu Training, Plan, Ernährung oder Technik. Er kennt deinen Plan, dein Tagebuch und deine Werte und antwortet meist innerhalb einer Stunde (7 bis 22 Uhr). Planänderungen schlägt er nur vor.")
-    :(actingAs()?"Direkter Chat mit deinem Athleten. Hat er Benachrichtigungen an, kommt deine Nachricht sofort aufs Handy.":"Direkter Draht zu deinem Coach. Für schnelle Fragen zu Training, Terminen oder wenn etwas zwickt.");
+    :(actingAs()?"Direkter Chat mit deinem Athleten. Hat er Benachrichtigungen an, kommt deine Nachricht sofort aufs Handy.":chatHasCoach()?"Direkter Draht zu deinem Coach. Für schnelle Fragen zu Training, Terminen oder wenn etwas zwickt.":"Der Chat steht dir zur Verfügung, sobald du mit deinem Coach verbunden bist.");
   h+=`<div class="chat">${list.length?"":`<div class="empty" style="margin:6px 0">${intro}</div>`}${list.map(m=>{const mine=actingAs()?m.from==="coach":m.from==="me";
     return`<div class="msg ${mine?"u":"a"}${m.from==="ki"?" ki":""}"><span class="who">${chatWho(m)} · ${chatTime(m.ts)}</span>${esc(m.text)}</div>`}).join("")}
     ${chatSeenHtml(list,t)}
