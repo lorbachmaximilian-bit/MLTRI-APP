@@ -454,20 +454,21 @@ const FTMS_SVC=U(0x1826),FTMS_IBD=U(0x2AD2),FTMS_CP=U(0x2AD9),HR_SVC=U(0x180D),H
 function btErr(e){if(!e)return "unbekannt";const n=e.name&&e.name!=="Error"?e.name+": ":"";return n+(e.message||String(e))}
 const btSleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function btStep(label,fn){try{return await fn()}catch(e){const x=new Error(label+" – "+btErr(e));x.step=label;throw x}}
-async function btFTMS(g){
+const btOnIBD=e=>parseIBD(e.target.value),btOnCp=e=>btCpInd(e.target.value),btOnSt=e=>btFtmsStatus(e.target.value),btOnFec=e=>parseFEC(e.target.value);
+async function btFTMS(g){BT.chs=[];
   const sv=await btStep("FTMS-Dienst",()=>g.getPrimaryService(FTMS_SVC));
   let gotData=false;
-  try{const d=await sv.getCharacteristic(FTMS_IBD);await d.startNotifications();d.addEventListener("characteristicvaluechanged",e=>parseIBD(e.target.value));gotData=true}catch(e){console.warn("ibd",e)}
+  try{const d=await sv.getCharacteristic(FTMS_IBD);await d.startNotifications();d.addEventListener("characteristicvaluechanged",btOnIBD);BT.chs.push(d);gotData=true}catch(e){console.warn("ibd",e)}
   const cp=await btStep("FTMS-Steuerung",()=>sv.getCharacteristic(FTMS_CP));
-  try{await cp.startNotifications();cp.addEventListener("characteristicvaluechanged",e=>btCpInd(e.target.value))}catch(e){console.warn("cp notify",e)}
-  try{const st=await sv.getCharacteristic(U(0x2ADA));await st.startNotifications();st.addEventListener("characteristicvaluechanged",e=>btFtmsStatus(e.target.value))}catch(e){console.warn("ftms status",e)}
-  BT.cp=cp;BT.mode="ftms";BT.g=g;BT.fecTried=false;
+  try{await cp.startNotifications();cp.addEventListener("characteristicvaluechanged",btOnCp);BT.chs.push(cp)}catch(e){console.warn("cp notify",e)}
+  try{const st=await sv.getCharacteristic(U(0x2ADA));await st.startNotifications();st.addEventListener("characteristicvaluechanged",btOnSt);BT.chs.push(st)}catch(e){console.warn("ftms status",e)}
+  BT.cp=cp;BT.mode="ftms";BT.g=g;BT.conAt=Date.now();BT.wd=0;BT.fecTried=false;
   const rc=await btCp(cp,new Uint8Array([0x00]),0x00).catch(()=>0);BT.ctl=rc;await btCp(cp,new Uint8Array([0x07]),0x07).catch(()=>0);
   return gotData}
 async function btFEC(g){
   const sv=await btStep("Tacx-Dienst",()=>g.getPrimaryService(FEC_SVC));
   const tx=await btStep("Tacx-Daten",()=>sv.getCharacteristic(FEC_TX));
-  await btStep("Tacx-Daten starten",()=>tx.startNotifications());tx.addEventListener("characteristicvaluechanged",e=>parseFEC(e.target.value));
+  await btStep("Tacx-Daten starten",()=>tx.startNotifications());tx.addEventListener("characteristicvaluechanged",btOnFec);BT.chs=[tx];BT.conAt=Date.now();BT.wd=0;
   BT.fec=await btStep("Tacx-Steuerung",()=>sv.getCharacteristic(FEC_RX));BT.mode="fec"}
 async function btTrainer(){
   if(!navigator.bluetooth)throw new Error("nobt");
@@ -476,18 +477,37 @@ async function btTrainer(){
   let g,last;for(let i=0;i<3;i++){try{g=await dev.gatt.connect();break}catch(e){last=e;await btSleep(800)}}
   if(!g){const x=new Error("Verbinden – "+btErr(last));throw x}
   BT.dev=dev;BT.zero=0;BT.gaps=0;BT.lastPkt=0;BT.lastW=null;BT.lastG=null;BT.lost=false;BT.foreign=null;BT.lim=0;await btSleep(400);
-  if(!dev._rcOn){dev._rcOn=true;dev.addEventListener("gattserverdisconnected",()=>{rlog("X",0);BT.mode=null;BT.cp=null;BT.fec=null;BT.status="Trainer getrennt – verbinde neu …";if(R&&R.run)beep(3,440);drawRide();btReconnect(dev)})}
+  if(!dev._rcOn){dev._rcOn=true;dev.addEventListener("gattserverdisconnected",()=>{if(BT.relink)return;rlog("X",0);BT.mode=null;BT.cp=null;BT.fec=null;BT.status="Trainer getrennt – verbinde neu …";if(R&&R.run)beep(3,440);drawRide();btReconnect(dev)})}
   let fErr=null;
   try{await btFTMS(g)}catch(e){fErr=e;console.warn(e);BT.cp=null;BT.mode=null}
   if(!BT.mode){try{await btFEC(g)}catch(e){try{dev.gatt.disconnect()}catch(_){}throw new Error(btErr(fErr)+" | "+btErr(e))}}
   BT.status=(dev.name||"Trainer")+" verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";if(R)btApply();drawRide()}
 // Verbindung weg (Protokoll 23.12.: Tacx Flux trennte nach 45 s): automatisch bis zu 8× neu verbinden und das ERG-Ziel wieder setzen.
+// Rückkanal eingeschlafen (Protokoll 24.12.: Befehle kamen an, aber nach 4:45 min keine Daten mehr vom Tacx, ohne Trennung):
+// nach 10 s Stille die Benachrichtigungen neu anmelden (erst nur den Datenkanal, ab dem 2. Versuch alle), ohne zu trennen – ERG läuft dabei weiter. Höchstens 3 Versuche, dann Hinweis.
+function btSilent(){return BT.mode?Date.now()-Math.max(BT.t||0,BT.conAt||0):0}
+function btTimeout(p,ms){return Promise.race([p,new Promise((_,x)=>setTimeout(()=>x(new Error("Zeitüberschreitung")),ms))])}
+async function btWatch(){if(!BT.mode||BT.rc||BT.relink||BT.wdOn)return;if(btSilent()<10000){BT.wd=0;return}
+  if((BT.wd||0)>=3||Date.now()-(BT.wdAt||0)<15000)return;BT.wdOn=true;BT.wd=(BT.wd||0)+1;BT.wdAt=Date.now();rlog("N",BT.wd);
+  try{for(const c of (BT.chs||[]).slice(0,BT.wd>1?9:1)){try{await btTimeout(c.stopNotifications(),2000)}catch(e){}try{await btTimeout(c.startNotifications(),3000)}catch(e){rlog("NE",btErr(e).slice(0,40))}}}finally{BT.wdOn=false;BT.wdAt=Date.now()}}
+// „Trainer“ antippen, wenn er schon einmal verbunden war: direkt neu verbinden statt suchen. Solange das iPad die alte Verbindung hält,
+// taucht der Trainer in der Suche nicht auf. Klappt es nicht, wird er freigegeben und der nächste Tipp sucht wieder.
+async function btRelink(){const dev=BT.dev;if(!dev||BT.relink)return;BT.relink=true;rlog("M",0);let ok=false;
+  BT.status="Verbinde neu mit "+(dev.name||"Trainer")+" …";BT.mode=null;BT.cp=null;BT.fec=null;drawRide();
+  try{try{dev.gatt.disconnect()}catch(e){}await btSleep(1200);
+    for(let i=0;i<3&&!ok;i++){try{const g=await btTimeout(dev.gatt.connect(),8000);await btSleep(400);
+        try{await btTimeout(btFTMS(g),10000)}catch(e){BT.cp=null;BT.mode=null;await btTimeout(btFEC(g),8000)}ok=true}
+      catch(e){BT.mode=null;rlog("RE",btErr(e).slice(0,40));try{dev.gatt.disconnect()}catch(_){}await btSleep(1500)}}
+  }finally{BT.relink=false}
+  if(ok){rlog("R",0);BT.dev=dev;BT.lastPkt=0;BT.lastW=null;BT.lastG=null;BT.lost=false;BT.status=(dev.name||"Trainer")+" neu verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";btApply()}
+  else{BT.dev=null;BT.status="Neu verbinden hat nicht geklappt. Noch einmal „Trainer verbinden“ tippen, dann wird neu gesucht. Hilft das nicht: Trainer kurz stromlos machen."}
+  drawRide()}
 async function btReconnect(dev){if(BT.rc||!dev||!dev.gatt)return;BT.rc=true;
-  for(let i=0;i<8&&R;i++){await btSleep(i?3000:800);if(BT.mode)break;
+  for(let i=0;i<8&&R;i++){await btSleep(i?3000:800);if(BT.mode||BT.relink)break;
     try{const g=await dev.gatt.connect();await btSleep(400);try{await btFTMS(g)}catch(e){BT.cp=null;BT.mode=null;await btFEC(g)}
       rlog("R",i+1);BT.lastW=null;BT.lastG=null;BT.status=(dev.name||"Trainer")+" wieder verbunden ("+(BT.mode==="ftms"?"FTMS":"Tacx FE-C")+")";BT.rc=false;btApply();drawRide();return}
     catch(e){rlog("RE",btErr(e).slice(0,40))}}
-  BT.rc=false;if(!BT.mode){BT.status="Trainer getrennt. Bitte „Trainer verbinden“ tippen. Tacx-App, Zwift und andere Trainings-Apps auf allen Geräten ganz schließen, die schnappen sich sonst den Trainer.";drawRide()}}
+  BT.rc=false;if(!BT.mode&&!BT.relink){BT.status="Trainer getrennt. Bitte „Trainer verbinden“ tippen. Tacx-App, Zwift und andere Trainings-Apps auf allen Geräten ganz schließen, die schnappen sich sonst den Trainer.";drawRide()}}
 async function btHR(){
   if(!navigator.bluetooth)throw new Error("nobt");
   const dev=await btStep("Gerät wählen",()=>navigator.bluetooth.requestDevice({filters:[{services:[HR_SVC]}],optionalServices:[HR_SVC]}));
@@ -535,7 +555,7 @@ function startRide(w,date,sessionId){
   R={erg:true,grade:0,lap:0,cfg:false,w,date:date||iso(new Date()),sessionId:sessionId||"",steps:flatten(w.steps).filter(s=>+s.dur>0),idx:0,stepT:0,el:0,run:false,off:0,smp:[],started:0};
   R.total=R.steps.reduce((a,s)=>a+(+s.dur||0),0);rwReset();closeSheet();drawRide();
   try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>WL=l).catch(()=>{})}catch(e){}}
-// Fahrt-Protokoll zur Fehlersuche: Befehle (W), Trainer-Antworten (A: 1 = ok, 0 = keine, 2–5 = abgelehnt), Fehler (E), Lücken (G, Sek.), Fremdsteuerung (F), Steuerung verloren (L), Trennung (X),
+// Fahrt-Protokoll zur Fehlersuche: Befehle (W), Trainer-Antworten (A: 1 = ok, 0 = keine, 2–5 = abgelehnt), Fehler (E), Lücken (G, Sek.), Fremdsteuerung (F), Steuerung verloren (L), Trennung (X), Daten neu angemeldet (N), von Hand neu verbunden (M),
 // dazu alle 5 s Ø Watt, Ø Kadenz, Ziel, Ø Puls (0 = kein Signal), Ø Tempo km/h. Wird jede Minute und beim Beenden als ridediag/<id> gespeichert, auch wenn die Fahrt verworfen wird.
 function rlog(k,v){if(R){R.lg=R.lg||[];if(R.lg.length<1500)R.lg.push([R.el,k,v])}}
 function rideDiagSave(){if(!R||!S.db||!R.el)return;R.did=R.did||("d"+Date.now().toString(36));const tr=[];for(let i=0;i<R.smp.length;i+=5){const a=R.smp.slice(i,i+5);tr.push([i,Math.round(a.reduce((x,y)=>x+y.p,0)/a.length),Math.round(a.reduce((x,y)=>x+y.c,0)/a.length),a[0].t||0,Math.round(rideAvg(a,"h",1)),Math.round(rideAvg(a,"v")*10)/10])}
@@ -543,7 +563,7 @@ function rideDiagSave(){if(!R||!S.db||!R.el)return;R.did=R.did||("d"+Date.now().
 // Uhr der Fahrt: richtet sich nach der echten Zeit, nicht nach der Zahl der Timer-Aufrufe (iPad/Bluefy drosseln Timer,
 // dadurch lief die App am 23.12. nach 90 min 20 s hinter der Uhr). Verpasste Sekunden werden nachgeholt.
 function rideClock(){if(!R||!R.run)return;const n=Date.now();if(!R.tAt)R.tAt=n;let k=0;while(n-R.tAt>=1000&&k<900){R.tAt+=1000;k++;rideTick();if(!R||!R.run)break}}
-function rideTick(){if(!R||!R.run)return;const s=R.steps[R.idx];R.el++;R.stepT++;btKeep();
+function rideTick(){if(!R||!R.run)return;const s=R.steps[R.idx];R.el++;R.stepT++;btKeep();btWatch();
   const live=Date.now()-BT.t<4000;
   // ERG-Kontrolle: liegen die Watt nach der Anlaufzeit eines Schritts dauerhaft >12 % neben dem Ziel, regelt der Trainer nicht. Dann Hinweis + Zielwert alle 5 s neu senden.
   if(R.erg&&BT.mode&&live&&R.stepT>10){const tg=rideTarget(),p=btAvg(3);if(tg>0&&p>0&&Math.abs(p-tg)/tg>.12)R.bad=(R.bad||0)+1;else R.bad=Math.max(0,(R.bad||0)-2);
@@ -615,6 +635,7 @@ function rideStat(){let t=BT.status||"Trainer einschalten, dann verbinden. Eine 
   if(BT.mode&&BT.ack)t+=" · "+(typeof BT.ack.w==="number"?"ERG "+BT.ack.w+" W":BT.ack.w)+" "+BT.ack.s;
   if(BT.mode&&(BT.zero||BT.gaps))t+=` · Übertragung: ${BT.zero||0}× 0 W ausgefiltert, ${BT.gaps||0}× Lücke`;return esc(t)}
 function rideWarn(){const w=[];if(!R||!BT.mode)return "";
+  if(R.run&&btSilent()>=10000)w.push((BT.wd||0)>=3&&!BT.wdOn?"Vom Trainer kommen keine Werte mehr. ERG kann trotzdem weiterlaufen. Zum Neuverbinden oben auf „Trainer“ tippen, am besten in einer lockeren Phase.":"Vom Trainer kommen gerade keine Werte. Die App meldet sich neu an, ERG läuft weiter.");
   if(BT.mode==="ftms"&&BT.ctl&&BT.ctl!==1)w.push("Der Trainer hat der App die Steuerung verweigert ("+(FTMS_RES[BT.ctl]||"Code "+BT.ctl)+"). Meist ist noch ein anderes Gerät als Steuerung verbunden: Garmin-Uhr/Edge, Tacx-App oder Zwift trennen, dann Trainer neu verbinden.");
   if(R.erg&&(R.bad||0)>=15)w.push("Der Trainer hält die Zielwatt nicht, die Watt gehen mit deiner Kadenz mit. Häufigste Ursache: Die Garmin-Uhr ist als Rollentrainer gekoppelt und stellt ihn auf eigenen Widerstand zurück. Dort den Trainer entfernen oder nur als Leistungsmesser koppeln. Auch Tacx-App oder Zwift auf anderen Geräten schließen.");
   if(BT.foreign&&Date.now()-BT.foreign.t<90000)w.push(BT.foreign.w==null?"Ein anderes Gerät hat die Trainersteuerung übernommen, die App holt sie sich zurück. Garmin-Uhr/Edge oder Tacx-App: dort die Trainersteuerung ausschalten, sonst springen die Watt.":
@@ -638,7 +659,7 @@ function drawRide(finished){
   box.innerHTML=`<div class="rw${world?" wide":""}">
     <div class="rtop"><h2>${esc(R.w.name)}</h2><div style="display:flex;gap:6px"><button class="btn sm ghost" data-r="world">${rwOn()?"🌄 Strecke an":"🌄 Strecke aus"}</button><button class="btn sm ghost" data-r="fields">⚙ Anzeige</button><button class="iconbtn" data-r="close" aria-label="Schließen">✕</button></div></div>
     ${nobt?`<div class="banner">${btWhy()}</div>`:
-    `<div class="rconn"><button class="btn sm ${BT.mode?"ghost":""}" data-r="trainer">${BT.mode?"✓ Trainer":"Trainer verbinden"}</button><button class="btn sm ghost" data-r="hr">${BT.hrDev?"✓ Puls":"Pulsgurt (optional)"}</button><button class="btn sm ${R.erg?"":"ghost"}" data-r="erg">${R.erg?"ERG an":"ERG aus"}</button></div>
+    `<div class="rconn"><button class="btn sm ${BT.mode?"ghost":""}" data-r="trainer">${BT.mode?"✓ Trainer":BT.dev?"↻ Trainer neu verbinden":"Trainer verbinden"}</button><button class="btn sm ghost" data-r="hr">${BT.hrDev?"✓ Puls":"Pulsgurt (optional)"}</button><button class="btn sm ${R.erg?"":"ghost"}" data-r="erg">${R.erg?"ERG an":"ERG aus"}</button></div>
     <div class="rstat" data-live="stat">${rideStat()}</div><div data-live="warn">${rideWarn()}</div>`}
     ${done?`<div class="card" style="text-align:center"><h3>Workout fertig 💪</h3><p style="margin:6px 0 12px;color:var(--ink-soft)">${mmss(R.el)} gefahren</p><button class="btn" data-r="save">Speichern + Tagebuch</button></div>`:`
     ${R.cfg?rideCfg():""}
@@ -654,7 +675,7 @@ function drawRide(finished){
   box.scrollTop=st;
   const on=(k,f)=>{const b=root.querySelector(`[data-r="${k}"]`);if(b)b.onclick=f};
   on("close",()=>{if(R.el&&!done&&!confirm("Fahrt verwerfen?"))return;stopRide()});
-  on("trainer",()=>{BT.status="Suche Trainer …";drawRide();btTrainer().catch(e=>{BT.status=e.message==="nobt"?"Bluetooth nicht verfügbar":(e.name==="NotFoundError"||/cancel/i.test(e.message||"")?"Keinen Trainer gewählt":"Verbindung fehlgeschlagen ("+btErr(e)+"). Tipp: Tacx-App, Zwift & Co. auf allen Geräten schließen, Trainer kurz stromlos machen, dann nochmal.");drawRide()})});
+  on("trainer",()=>{if(BT.relink)return;if(BT.dev){if(BT.mode&&btSilent()<10000&&!confirm("Der Trainer ist verbunden und sendet Daten. Trotzdem neu verbinden?"))return;btRelink();return}BT.status="Suche Trainer …";drawRide();btTrainer().catch(e=>{BT.status=e.message==="nobt"?"Bluetooth nicht verfügbar":(e.name==="NotFoundError"||/cancel/i.test(e.message||"")?"Keinen Trainer gewählt":"Verbindung fehlgeschlagen ("+btErr(e)+"). Tipp: Tacx-App, Zwift & Co. auf allen Geräten schließen, Trainer kurz stromlos machen, dann nochmal.");drawRide()})});
   on("hr",()=>btHR().catch(e=>{BT.status="Pulsgurt: "+btErr(e);drawRide()}));
   on("play",()=>{R.run=!R.run;if(R.run){R.tAt=Date.now();if(!RT)RT=setInterval(rideClock,250);btApply();beep(1,880)}drawRide()});
   on("skip",()=>{R.idx++;R.stepT=0;R.lap=R.smp.length;if(R.idx>=R.steps.length){R.run=false;drawRide(true);return}btApply();drawRide()});
