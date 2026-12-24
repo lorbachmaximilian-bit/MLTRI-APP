@@ -536,9 +536,9 @@ function startRide(w,date,sessionId){
   R.total=R.steps.reduce((a,s)=>a+(+s.dur||0),0);rwReset();closeSheet();drawRide();
   try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>WL=l).catch(()=>{})}catch(e){}}
 // Fahrt-Protokoll zur Fehlersuche: Befehle (W), Trainer-Antworten (A: 1 = ok, 0 = keine, 2–5 = abgelehnt), Fehler (E), Lücken (G, Sek.), Fremdsteuerung (F), Steuerung verloren (L), Trennung (X),
-// dazu alle 5 s Ø Watt, Ø Kadenz, Ziel. Wird jede Minute und beim Beenden als ridediag/<id> gespeichert, auch wenn die Fahrt verworfen wird.
+// dazu alle 5 s Ø Watt, Ø Kadenz, Ziel, Ø Puls (0 = kein Signal), Ø Tempo km/h. Wird jede Minute und beim Beenden als ridediag/<id> gespeichert, auch wenn die Fahrt verworfen wird.
 function rlog(k,v){if(R){R.lg=R.lg||[];if(R.lg.length<1500)R.lg.push([R.el,k,v])}}
-function rideDiagSave(){if(!R||!S.db||!R.el)return;R.did=R.did||("d"+Date.now().toString(36));const tr=[];for(let i=0;i<R.smp.length;i+=5){const a=R.smp.slice(i,i+5);tr.push([i,Math.round(a.reduce((x,y)=>x+y.p,0)/a.length),Math.round(a.reduce((x,y)=>x+y.c,0)/a.length),a[0].t||0])}
+function rideDiagSave(){if(!R||!S.db||!R.el)return;R.did=R.did||("d"+Date.now().toString(36));const tr=[];for(let i=0;i<R.smp.length;i+=5){const a=R.smp.slice(i,i+5);tr.push([i,Math.round(a.reduce((x,y)=>x+y.p,0)/a.length),Math.round(a.reduce((x,y)=>x+y.c,0)/a.length),a[0].t||0,Math.round(rideAvg(a,"h",1)),Math.round(rideAvg(a,"v")*10)/10])}
   try{S.db.doc("ridediag/"+R.did).set({date:R.date,start:R.t0||"",title:R.w.name,mode:BT.mode||"",dev:BT.dev&&BT.dev.name||"",el:R.el,zero:BT.zero||0,gaps:BT.gaps||0,ua:(navigator.userAgent||"").slice(0,120),events:R.lg||[],trace:tr})}catch(e){console.warn("diag",e)}}
 // Uhr der Fahrt: richtet sich nach der echten Zeit, nicht nach der Zahl der Timer-Aufrufe (iPad/Bluefy drosseln Timer,
 // dadurch lief die App am 23.12. nach 90 min 20 s hinter der Uhr). Verpasste Sekunden werden nachgeholt.
