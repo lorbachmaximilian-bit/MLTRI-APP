@@ -24,3 +24,4 @@ und antwortet, wenn der Athlet in der App zurückschreibt.
 - Tagebuch → Reiter „Feedback“: oben Feedback zu Einheiten, darunter das Wochenfeedback.
 - Erledigte Einheit im Kalender bzw. Tagebuch-Eintrag: Reiter „Einheit | Feedback“ mit Verlauf und Antwortfeld.
 - Markierungen „Neues Feedback“ / „Frage an dich“ und Punkt am Tagebuch-Symbol (gelesen-Stand im Gerät).
+- Athleten-Ansicht: Der Coach schreibt im Reiter „Feedback“ selbst (`from: "coach"`), der Athlet bekommt eine Push-Nachricht (Migration `20261228_coach_feedback_push.sql`).

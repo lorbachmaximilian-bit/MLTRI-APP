@@ -1498,27 +1498,29 @@ function renderFeedback(){
 // ---------- Coach-Feedback zu einzelnen Einheiten (Dokumente sessfb/<log-id>) ----------
 // Form: {logId,date,sport,title,msgs:[{from:"coach"|"me",text,questions?:[..],ts}]}. Claude schreibt die coach-Nachrichten
 // (geplante Aufgabe, mehrmals täglich), die App hängt Antworten des Athleten an.
+// In der Athleten-Ansicht (actingAs) schreibt der Coach selbst: from:"coach". Gelesen-Stand und Hinweise gelten dort nicht.
 function fbLast(d){const m=(d&&d.msgs)||[];return m[m.length-1]||{}}
 function fbShort(t){t=String(t||"").replace(/\s+/g," ").trim();return t.length>140?t.slice(0,137)+" …":t}
 function fbSeenMap(){try{return JSON.parse(localStorage.getItem("mltri_fbseen")||"{}")}catch(_){return{}}}
 function fbCoachN(d){return((d&&d.msgs)||[]).filter(m=>m.from==="coach").length}
-function fbMarkSeen(id){const m=fbSeenMap();const n=fbCoachN(S.sfb.get(id));if(m[id]===n)return;m[id]=n;try{localStorage.setItem("mltri_fbseen",JSON.stringify(m))}catch(_){};render()}
-function fbUnseen(id){const d=S.sfb.get(id);const n=fbCoachN(d);return n>((fbSeenMap()[id])||0)}
+function fbMarkSeen(id){if(actingAs())return;const m=fbSeenMap();const n=fbCoachN(S.sfb.get(id));if(m[id]===n)return;m[id]=n;try{localStorage.setItem("mltri_fbseen",JSON.stringify(m))}catch(_){};render()}
+function fbUnseen(id){if(actingAs())return false;const d=S.sfb.get(id);const n=fbCoachN(d);return n>((fbSeenMap()[id])||0)}
 function fbUnseenCount(){let n=0;S.sfb.forEach((d,id)=>{if(fbUnseen(id))n++});return n}
-function fbOpenQ(id){const l=fbLast(S.sfb.get(id));return l.from==="coach"&&(l.questions||[]).length>0}
+function fbOpenQ(id){if(actingAs())return false;const l=fbLast(S.sfb.get(id));return l.from==="coach"&&(l.questions||[]).length>0}
 function fbBadge(id){const d=S.sfb.get(id);if(!d||!(d.msgs||[]).length)return"";
+  if(actingAs()&&fbLast(d).from==="me")return`<span class="fbdot q">Antwort offen</span>`;
   if(fbOpenQ(id))return`<span class="fbdot q">Frage an dich</span>`;
   if(fbUnseen(id))return`<span class="fbdot">Neues Feedback</span>`;
   return`<span class="fbdot" style="background:var(--bg)">💬</span>`}
-function fbPaneHtml(id){const d=S.sfb.get(id);const msgs=(d&&d.msgs)||[];
-  if(!msgs.length)return`<div class="empty" style="margin:6px 0">Noch kein Feedback zu dieser Einheit. Dein Coach schaut sich neue Einheiten etwa einmal pro Stunde an und schreibt dann hier. Du kannst auch schon jetzt etwas dazu schreiben.</div>${fbInputHtml()}`;
+function fbPaneHtml(id){const d=S.sfb.get(id);const msgs=(d&&d.msgs)||[];const co=!!actingAs();
+  if(!msgs.length)return`<div class="empty" style="margin:6px 0">${co?"Noch kein Feedback zu dieser Einheit. Dein Athlet sieht deinen Text hier als Nachricht vom Coach.":"Noch kein Feedback zu dieser Einheit. Dein Coach schreibt hier, sobald er sie sich angesehen hat. Du kannst auch schon jetzt etwas dazu schreiben."}</div>${fbInputHtml()}`;
   const fmtTs=t=>{if(!t)return"";const x=new Date(t);return isNaN(x)?"":fmtDate(x)+" "+pad(x.getHours())+":"+pad(x.getMinutes())};
   const body=msgs.map(m=>m.from==="coach"
-    ?`<div class="m c"><span class="who">Coach · ${fmtTs(m.ts)}</span>${esc(m.text||"")}${(m.questions||[]).length?`<ul>${m.questions.map(q=>`<li><b>${esc(q)}</b></li>`).join("")}</ul>`:""}</div>`
-    :`<div class="m me"><span class="who">Du · ${fmtTs(m.ts)}</span>${esc(m.text||"")}</div>`).join("");
+    ?`<div class="m c"><span class="who">${co?"Du (Coach)":"Coach"} · ${fmtTs(m.ts)}</span>${esc(m.text||"")}${(m.questions||[]).length?`<ul>${m.questions.map(q=>`<li><b>${esc(q)}</b></li>`).join("")}</ul>`:""}</div>`
+    :`<div class="m me"><span class="who">${co?"Athlet":"Du"} · ${fmtTs(m.ts)}</span>${esc(m.text||"")}</div>`).join("");
   const last=msgs[msgs.length-1];
-  return`<div class="cfb">${body}${last.from==="me"?`<div class="wait">Dein Coach antwortet bei der nächsten Runde (mehrmals täglich).</div>`:""}</div>${fbInputHtml(fbOpenQ(id))}`}
-function fbInputHtml(q){return`<div class="fbin"><textarea id="fbtext" rows="2" placeholder="${q?"Antwort auf die Fragen …":"Antworten oder etwas ergänzen …"}"></textarea><button class="btn" type="button" data-a="fbsend">Senden</button></div>`}
+  return`<div class="cfb">${body}${last.from==="me"?`<div class="wait">${co?"Dein Athlet wartet auf deine Antwort.":"Dein Coach antwortet dir hier."}</div>`:""}</div>${fbInputHtml(fbOpenQ(id))}`}
+function fbInputHtml(q){return`<div class="fbin"><textarea id="fbtext" rows="2" placeholder="${actingAs()?"Dein Feedback an den Athleten …":q?"Antwort auf die Fragen …":"Antworten oder etwas ergänzen …"}"></textarea><button class="btn" type="button" data-a="fbsend">Senden</button></div>`}
 let FBCTX=null; // {el,id,meta}: offenes Feedback-Fenster, wird bei neuen Daten neu gezeichnet
 function fbMount(el,id,meta){const box=el.querySelector('[data-pane="fb"]');if(!box)return;
   const draw=()=>{const keep=box.querySelector("#fbtext");const txt=keep?keep.value:"";box.innerHTML=fbPaneHtml(id);
@@ -1529,7 +1531,7 @@ function fbRefresh(){if(!FBCTX)return;if(!document.body.contains(FBCTX.el)){FBCT
   const box=FBCTX.el.querySelector('[data-pane="fb"]');FBCTX.draw();if(box&&!box.hidden)fbMarkSeen(FBCTX.id)}
 async function fbSend(id,meta,box){const ta=box.querySelector("#fbtext");const text=(ta&&ta.value||"").trim();if(!text)return;
   const d=clone(S.sfb.get(id)||{logId:id,date:meta.date,sport:meta.sport,title:meta.title,msgs:[]});d.msgs=d.msgs||[];
-  d.msgs.push({from:"me",text,ts:new Date().toISOString()});S.sfb.set(id,d);ta.value="";FBCTX&&FBCTX.draw();render();
+  d.msgs.push(actingAs()?{from:"coach",text,questions:[],ts:new Date().toISOString()}:{from:"me",text,ts:new Date().toISOString()});S.sfb.set(id,d);ta.value="";FBCTX&&FBCTX.draw();render();
   if(S.db)try{await S.db.doc("sessfb/"+id).set(d);toast("Gesendet")}catch(_){toast("Senden fehlgeschlagen")}}
 // Reiter „Einheit | Feedback“ über einem Sheet. main = bisheriger Inhalt
 function fbTabs(id,first,label){const n=fbOpenQ(id)?" ❓":fbUnseen(id)?" •":"";
