@@ -924,6 +924,7 @@ async function connect(){
   if(window.triLibrary){S.libW=new Map(window.triLibrary.cached().map(w=>[w.id,w]));
     window.triLibrary.load().then(l=>{S.libW=new Map(l.map(w=>[w.id,w]));render()}).catch(()=>{})}
   db.collection("health").onSnapshot(q=>{S.health=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
+  db.collection("checkin").onSnapshot(q=>{S.checkins=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("sessfb").onSnapshot(q=>{S.sfb=new Map(q.docs.map(d=>[d.id,d.data()]));render();fbRefresh()},()=>{});
   db.collection("morning").onSnapshot(q=>{S.morning=new Map(q.docs.map(d=>[d.id,d.data()]));render()},()=>{});
   db.collection("race").onSnapshot(q=>{S.races=new Map(q.docs.map(d=>[d.id,{...d.data(),id:d.id}]));render()},()=>{});
@@ -1174,7 +1175,8 @@ function renderPlan(){
     const lm=S.log.filter(e=>e.date===key).reduce((a,e)=>a+(+e.dur||0),0);
     days.push({dt,key,ss,dk,dm,lm})}
   const doneM=days.reduce((a,x)=>a+x.lm,0);
-  let h=iso(mondayOf(new Date()))===iso(ws)?morningCard()+paCard()+raceCountdownCard():"";
+  let h=iso(mondayOf(new Date()))===iso(ws)?ciCard()+morningCard()+paCard()+raceCountdownCard():"";
+  h+=ciPlanHint(ws);
   h+=`<div class="weeknav"><button class="iconbtn" data-act="wprev" aria-label="Vorwoche">‹</button>
     <h2>${fmtDate(ws)} – ${fmtDate(we)}${we.getFullYear()}</h2>
     <button class="iconbtn" data-act="wnext" aria-label="Nächste Woche">›</button></div>
@@ -2379,21 +2381,51 @@ const reCoach=()=>{if(S.view==="coach"||S.view==="profile")render()};
 // ---- Wochen-Check-in (Athlet) ----
 const CI=[["sleep","Schlaf"],["energy","Energie"],["legs","Beine"],["stress","Stress (5 = viel)"],["motivation","Motivation"]];
 const CIH={fit:"fit",angeschlagen:"angeschlagen",krank:"krank",verletzt:"verletzt / Schmerzen"};
-const ciWeek=()=>{const d=new Date();if(d.getDay()===1&&d.getHours()<12)d.setDate(d.getDate()-7);return iso(mondayOf(d))}; // Montagvormittag zählt noch zur Vorwoche
+const ciWeek=()=>{const d=new Date();if(d.getDay()===1||d.getDay()===2)d.setDate(d.getDate()-7);return iso(mondayOf(d))}; // Montag und Dienstag zählen noch zur Vorwoche
+const ciDue=()=>[0,1,2].includes(new Date().getDay()); // Sonntag bis Dienstag steht der Check-in oben im Kalender
+const CIHRS=["bis 5 h","5–8 h","8–12 h","12–15 h","über 15 h"];
+const ciNext=c=>c?[(c.days||[]).length?"Zeit: "+WD.filter(d=>c.days.includes(d)).join(", "):"",c.hours||"",c.next||""].filter(Boolean).join(" · "):"";
+const ciNew=c=>!!(c&&c.reply&&c.replyTs&&localStorage.getItem("mltri_cireply")!==c.replyTs); // neue Antwort vom Coach
+function ciLatest(){const k=Object.keys(S.checkins||{}).sort().pop();return k?{week:k,...S.checkins[k]}:null}
+// Athlet, Kalender: fälliger Check-in oder neue Antwort vom Coach
+function ciCard(){
+  if(actingAs()||!S.ccoach||!S.checkins)return"";
+  const l=ciLatest(),who=esc(S.ccoach.name||"Coach");let h="";
+  if(ciNew(l))h+=`<div class="card" style="border:2px solid var(--gold);margin-bottom:12px"><b>Antwort auf deinen Check-in</b><div style="margin-top:4px;white-space:pre-wrap"><b>${who}:</b> ${esc(l.reply)}</div>
+    <div class="btns"><button class="btn sm" type="button" data-cx="ciseen">Gelesen</button></div></div>`;
+  const wk=ciWeek(),c=S.checkins[wk];
+  if(ciDue()&&!(c&&c.ts))h+=`<div class="card" style="border:2px solid var(--gold);margin-bottom:12px"><b>Zeit für deinen Wochen-Check-in</b><div class="tag">Wie lief deine Woche, und wann kannst du nächste Woche trainieren? Dauert zwei Minuten. Danach plant ${who} deine Woche.</div>
+    <div class="btns"><button class="btn gold" type="button" data-cx="ci" data-w="${wk}">Jetzt ausfüllen</button></div></div>`;
+  return h}
+// Coach in der Athleten-Ansicht: Angaben aus dem Check-in über der Woche, die geplant wird
+function ciPlanHint(ws){
+  if(!actingAs()||!S.checkins)return"";
+  const k=iso(addDays(ws,-7)),c=S.checkins[k];if(!c||!c.ts)return"";
+  return`<div class="card" style="margin-bottom:12px"><b>Check-in für diese Woche</b><div class="tag">${esc(ciSum(c))}</div>
+    ${ciNext(c)?`<div style="margin-top:4px">${esc(ciNext(c))}</div>`:""}${c.comment?`<div style="font-size:.9rem;margin-top:4px">„${esc(c.comment)}“</div>`:""}${c.ask?`<div style="font-size:.9rem;margin-top:4px"><b>Frage:</b> ${esc(c.ask)}</div>`:""}
+    <div class="btns"><button class="btn sm${c.reply?" ghost":""}" type="button" data-cx="cireply" data-w="${k}">${c.reply?"Antwort ändern":"Antworten"}</button></div></div>`}
 const ciSum=c=>c?CI.map(([k,l])=>c[k]?`${l.split(" ")[0]} ${c[k]}`:"").filter(Boolean).join(" · ")+(c.health?` · ${CIH[c.health]||c.health}`:""):"";
 function checkinSheet(week){
-  const c=(S.checkins||{})[week]||{};
+  const c=(S.checkins||{})[week]||{},prev=c.ts?c:(ciLatest()||{}),nx=addDays(parseIso(week),7);
   const scale=(k,l)=>`<label>${l}</label><div class="seg ci" data-k="${k}">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" class="${+c[k]===n?"on":""}">${n}</button>`).join("")}</div>`;
-  openSheet(`<h2>Wochen-Check-in</h2><p class="tag">Woche ab ${esc(fmtDate(parseIso(week)))} · 1 = schlecht, 5 = super. Dauert eine Minute und hilft mir, deinen Plan richtig zu steuern.</p>
-    <form id="cif">${CI.map(([k,l])=>scale(k,l)).join("")}
+  openSheet(`<h2>Wochen-Check-in</h2><p class="tag">Woche ab ${esc(fmtDate(parseIso(week)))} · 1 = schlecht, 5 = super. Dauert zwei Minuten und hilft mir, deinen Plan richtig zu steuern.</p>
+    <form id="cif"><h3 class="sectiontitle">Diese Woche</h3>${CI.map(([k,l])=>scale(k,l)).join("")}
     <label>Gesundheit</label><select name="health">${Object.entries(CIH).map(([k,v])=>`<option value="${k}"${c.health===k?" selected":""}>${v}</option>`).join("")}</select>
-    <label>Wie lief die Woche? Was steht nächste Woche an?</label><textarea name="comment" placeholder="z. B. Dienstreise Mi–Fr, Knie zwickt etwas">${esc(c.comment||"")}</textarea>
+    <label>Wie lief dein Training? Was war gut, was war schwer?</label><textarea name="comment" placeholder="z. B. Langer Lauf lief super, Intervalle waren zäh, Knie zwickt etwas">${esc(c.comment||"")}</textarea>
+    <h3 class="sectiontitle">Nächste Woche ab ${esc(fmtDate(nx))}</h3>
+    <label>An welchen Tagen kannst du trainieren?</label><div class="row" style="flex-wrap:wrap;gap:6px 14px">${WD.map(d=>`<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" name="days" value="${d}" style="width:auto"${(prev.days||[]).includes(d)?" checked":""}> ${d}</label>`).join("")}</div>
+    <label>Wie viel Zeit hast du insgesamt?</label><select name="hours"><option value="">Bitte wählen</option>${CIHRS.map(x=>`<option${prev.hours===x?" selected":""}>${x}</option>`).join("")}</select>
+    <label>Termine, Reisen oder Wettkämpfe?</label><input name="next" placeholder="z. B. Dienstreise Mi–Fr, Samstag 10-km-Lauf" value="${esc(c.next||"")}">
+    <label>Hast du eine Frage an mich?</label><textarea name="ask" placeholder="optional">${esc(c.ask||"")}</textarea>
     ${c.reply?`<div class="banner" style="margin-top:12px"><b>Antwort vom Coach:</b> ${esc(c.reply)}</div>`:""}
     <div class="btns"><button class="btn" type="submit">${c.ts?"Aktualisieren":"Absenden"}</button></div></form>`,el=>{
     const v={...c};el.querySelectorAll(".ci").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;v[g.dataset.k]=+b.dataset.n;g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b))});
     el.querySelector("#cif").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);
       if(CI.some(([k])=>!v[k])){toast("Bitte alle Skalen antippen");return}
-      const o={...v,health:fd.get("health"),comment:String(fd.get("comment")||"").trim(),ts:new Date().toISOString()};
+      const days=fd.getAll("days"),hours=String(fd.get("hours")||""),tx=k=>String(fd.get(k)||"").trim();
+      if(!hours){toast("Bitte deine Zeit für nächste Woche wählen");return}
+      const now=(S.checkins||{})[week]||{},re=now.reply?{reply:now.reply,replyTs:now.replyTs}:{}; // Antwort des Coaches nicht überschreiben
+      const o={...v,...re,health:fd.get("health"),comment:tx("comment"),days,hours,next:tx("next"),ask:tx("ask"),ts:new Date().toISOString()};
       S.checkins={...(S.checkins||{}),[week]:o};
       try{await S.db.doc("checkin/"+week).set(o);toast("Danke! Check-in ist bei mir.");closeSheet();render()}catch(_){toast("Speichern fehlgeschlagen")}}})}
 async function loadCheckins(){if(!S.db)return;try{const q=await S.db.collection("checkin").get();const o={};q.docs.forEach(d=>o[d.id]=d.data());S.checkins=o}catch(e){S.checkins=S.checkins||{}}}
@@ -2412,7 +2444,7 @@ function renderClientExtras(){
   const open=(S.ccontracts||[]).find(c=>c.status==="offen"),conf=(S.ccontracts||[]).find(c=>c.status==="bestaetigt");
   if(open)h+=`<div class="card" style="border:2px solid var(--gold);margin-top:12px"><b>Dein Coaching-Vertrag ist da</b><div class="tag">${esc(PKG[open.package]||open.package)}${open.months?` · ${open.months} Monate`:""}${open.price_month?` · ${euro(open.price_month)} pro Monat`:""}</div>
     <div class="btns"><button class="btn gold" type="button" data-cx="ctopen" data-id="${open.id}">Lesen und bestätigen</button></div></div>`;
-  h+=`<h3 class="sectiontitle">Wochen-Check-in</h3><div class="card"><div class="row between"><span>${ci&&ci.ts?`<b>Diese Woche erledigt</b><br><span class="tag">${esc(ciSum(ci))}</span>`:`<b>Wie war deine Woche?</b><br><span class="tag">5 kurze Fragen, eine Minute</span>`}</span>
+  h+=`<h3 class="sectiontitle">Wochen-Check-in</h3><div class="card"><div class="row between"><span>${ci&&ci.ts?`<b>Diese Woche erledigt</b><br><span class="tag">${esc(ciSum(ci))}</span>`:`<b>Wie war deine Woche?</b><br><span class="tag">Kurz zur Woche und zur nächsten, zwei Minuten</span>`}</span>
     <button class="btn sm${ci&&ci.ts?" ghost":""}" type="button" data-cx="ci" data-w="${wk}">${ci&&ci.ts?"Ändern":"Ausfüllen"}</button></div>
     ${ci&&ci.reply?`<div class="banner" style="margin:10px 0 0"><b>Coach:</b> ${esc(ci.reply)}</div>`:""}</div>`;
   if(conf){const pay=conf.payment_link&&!conf.paid;
@@ -2445,12 +2477,25 @@ function contractClientSheet(id,view){
       catch(err){toast(/Anschrift/.test(err.message||"")?"Bitte vollständige Anschrift eintragen":/Name/.test(err.message||"")?"Bitte vollständigen Namen eintragen":"Ging nicht, bitte nochmal")}}})}
 
 // ---- Check-ins im Athleten-Profil (Coach-Ansicht) mit Antwort ----
+function ciPlanWeek(week){closeSheet();S.weekStart=addDays(parseIso(week),7);S.view="plan";render();window.scrollTo(0,0)}
+function ciReplySheet(week){
+  const c=(S.checkins||{})[week];if(!c)return;
+  openSheet(`<h2>Antwort auf den Check-in</h2><p class="tag">Woche ab ${esc(fmtDate(parseIso(week)))} · ${esc(ciSum(c))}</p>
+    ${c.comment?`<p style="margin:0 0 8px">„${esc(c.comment)}“</p>`:""}${ciNext(c)?`<p style="margin:0 0 8px"><b>Folgewoche:</b> ${esc(ciNext(c))}</p>`:""}${c.ask?`<p style="margin:0 0 8px"><b>Frage:</b> ${esc(c.ask)}</p>`:""}
+    <form id="cirf"><label>Deine Antwort</label><textarea name="reply" rows="5" required placeholder="Was war gut, was fällt auf, worauf kommt es nächste Woche an?">${esc(c.reply||"")}</textarea>
+    <div class="btns"><button class="btn" type="submit" data-go="0">Senden</button><button class="btn ghost" type="submit" data-go="1">Senden und Woche planen</button></div></form>`,el=>{
+    el.querySelector("#cirf").onsubmit=async e=>{e.preventDefault();const go=e.submitter&&e.submitter.dataset.go==="1",t=String(new FormData(e.target).get("reply")||"").trim();if(!t)return;
+      const o={...((S.checkins||{})[week]||c),reply:t,replyTs:new Date().toISOString()};S.checkins={...S.checkins,[week]:o};
+      try{await S.db.doc("checkin/"+week).set(o);toast("Antwort gesendet")}catch(_){toast("Speichern fehlgeschlagen");return}
+      if(go)ciPlanWeek(week);else{closeSheet();render()}}})}
 function renderCoachCheckins(){
   if(S.checkins===undefined){S.checkins=null;loadCheckins().then(()=>{if(S.view==="profile")render()});return""}
   const ks=Object.keys(S.checkins||{}).sort().reverse().slice(0,6);
   return`<h3 class="sectiontitle">Wochen-Check-ins</h3><div class="card">${ks.length?ks.map(k=>{const c=S.checkins[k];
     return`<div style="padding:6px 0;border-top:1px solid var(--line)"><b>Woche ab ${esc(fmtDate(parseIso(k)))}</b><div class="tag">${esc(ciSum(c))}</div>${c.comment?`<div style="font-size:.9rem">„${esc(c.comment)}“</div>`:""}
-      <div class="row" style="gap:6px;margin-top:6px"><input data-cireply="${k}" placeholder="Antwort an den Athleten" value="${esc(c.reply||"")}"><button class="btn sm" type="button" data-cx="cireply" data-w="${k}">Senden</button></div></div>`}).join(""):`<div class="tag">Noch keine Check-ins.</div>`}</div>`}
+      ${ciNext(c)?`<div style="font-size:.9rem;margin-top:4px"><b>Folgewoche:</b> ${esc(ciNext(c))}</div>`:""}${c.ask?`<div style="font-size:.9rem;margin-top:4px"><b>Frage:</b> ${esc(c.ask)}</div>`:""}
+      ${c.reply?`<div class="banner" style="margin:8px 0 0"><b>Deine Antwort:</b> ${esc(c.reply)}</div>`:""}
+      <div class="btns"><button class="btn sm${c.reply?" ghost":""}" type="button" data-cx="cireply" data-w="${k}">${c.reply?"Antwort ändern":"Antworten"}</button><button class="btn sm ghost" type="button" data-cx="ciplan" data-w="${k}">Folgewoche planen</button></div></div>`}).join(""):`<div class="tag">Noch keine Check-ins.</div>`}</div>`}
 
 // ---- Push ----
 function renderPush(){
@@ -2461,7 +2506,7 @@ function renderPush(){
   else{const p=window.triPush.permission(),n=S.pushN;
     body=p==="denied"?`<div class="tag">Benachrichtigungen sind in den Einstellungen des Geräts blockiert. Dort für diese App erlauben.</div>`:
       `<div class="row between"><span>${p==="granted"&&n?`<b style="color:var(--bike)">An</b> <span class="tag">auf ${n} Gerät${n>1?"en":""}</span>`:"Aus"}</span><button class="btn sm${p==="granted"&&n?" ghost":""}" type="button" data-cx="push">${p==="granted"&&n?"Dieses Gerät hinzufügen":"Einschalten"}</button></div>
-      <p class="tag" style="margin:8px 0 0">${isCoach()?"Du bekommst eine Nachricht bei neuen Anmeldungen, Terminanfragen, bestätigten Verträgen, Check-ins und Antworten.":"Du bekommst eine Nachricht bei neuen Terminen, deinem Vertrag und Feedback vom Coach."}</p>`;
+      <p class="tag" style="margin:8px 0 0">${isCoach()?"Du bekommst eine Nachricht bei neuen Anmeldungen, Terminanfragen, bestätigten Verträgen, Check-ins und Antworten.":"Du bekommst eine Nachricht bei neuen Terminen, deinem Vertrag, Feedback vom Coach und zur Erinnerung an den Wochen-Check-in."}</p>`;
     if(S.pushN===undefined){S.pushN=0;window.triPush.status().then(x=>{S.pushN=x||0;if(S.view==="profile")render()}).catch(()=>{})}}
   return`<h3 class="sectiontitle">Benachrichtigungen</h3><div class="card">${body}</div>`}
 
@@ -2570,11 +2615,18 @@ function renderCoachAthletes(){
     <p class="tag" style="margin:8px 0 0">Neue Kunden über die Coaching-Anmeldung bekommen ihren Zugang automatisch. Der Code ist für alle anderen.</p></div>`;
   if(!need("ov"))return h+`<div class="tag" style="margin-top:12px">Lade Athleten …</div>`;
   const today=new Date();
+  // Check-in-Runde: ab Sonntag die laufende Woche, sonst die Vorwoche
+  const ciRel=iso(today.getDay()===0?mondayOf(today):addDays(mondayOf(today),-7)),ciEnd=addDays(parseIso(ciRel),7);
+  const ciState=a=>a.checkin&&a.checkin.week>=ciRel?(a.checkin.reply?"ok":"offen"):(new Date(a.since)<ciEnd?"fehlt":"neu");
+  if(X.ov.length){const n=k=>X.ov.filter(a=>ciState(a)===k).length;
+    h+=`<div class="card" style="margin-top:12px"><b>Check-ins Woche ab ${esc(fmtDate(parseIso(ciRel)))}</b><div class="tag">${n("offen")} warten auf deine Antwort · ${n("ok")} beantwortet · ${n("fehlt")} fehlen noch</div></div>`}
   h+=`<h3 class="sectiontitle">${X.ov.length} Athlet${X.ov.length===1?"":"en"}</h3>`;
   h+=X.ov.length?X.ov.map(a=>{const days=a.last_log?Math.floor((today-new Date(a.last_log))/864e5):null;
     const flags=[];if(a.fb_for_coach)flags.push(`${a.fb_for_coach} Antwort${a.fb_for_coach>1?"en":""} an dich`);
     if(days!==null&&days>=5)flags.push(`seit ${days} Tagen nichts eingetragen`);if(days===null)flags.push("noch nichts eingetragen");
     const ci=a.checkin,ciOld=!ci||ci.week<iso(addDays(mondayOf(today),-7));if(ci&&/krank|verletzt/.test(ci.health||""))flags.push(CIH[ci.health]);
+    if(ciState(a)==="offen")flags.push("Check-in wartet auf deine Antwort");
+    if(ciState(a)==="fehlt"&&today.getDay()!==0)flags.push("Check-in fehlt");
     if(a.contract==="offen")flags.push("Vertrag noch offen");
     return`<div class="card" style="margin-bottom:8px"><div class="row between"><span><b>${esc(a.name)}</b><br><span class="tag">${esc(a.email)}</span></span><button class="btn sm" type="button" data-client="${esc(a.id)}">Ansehen</button></div>
       <div class="stats" style="margin:8px 0 0"><div class="stat"><b class="num">${a.week_done}/${a.week_planned}</b><span>diese Woche</span></div>
@@ -3177,8 +3229,9 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-cx]"
   else if(a==="refshare"){const link=appBase()+"coaching.html?ref="+encodeURIComponent(S.cref.code);
     shareText("ML Tri Coaching",`Ich trainiere mit ML Tri Coaching und bin begeistert. Hier kannst du dich anmelden:\n${link}`,"Link kopiert")}
   else if(a==="push"){try{await window.triPush.enable();S.pushN=undefined;toast("Benachrichtigungen sind an");render()}catch(err){toast(err&&err.message==="denied"?"Nicht erlaubt. In den Geräte-Einstellungen freigeben.":"Ging nicht, bitte nochmal")}}
-  else if(a==="cireply"){const w=b.dataset.w,inp=document.querySelector(`[data-cireply="${w}"]`);const c={...S.checkins[w],reply:inp.value.trim()};S.checkins[w]=c;
-    try{await S.db.doc("checkin/"+w).set(c);toast("Antwort gespeichert")}catch(_){toast("Speichern fehlgeschlagen")}}
+  else if(a==="cireply")ciReplySheet(b.dataset.w);
+  else if(a==="ciplan")ciPlanWeek(b.dataset.w);
+  else if(a==="ciseen"){const l=ciLatest();try{localStorage.setItem("mltri_cireply",l.replyTs)}catch(_){}render()}
   else if(a==="ctnew"){if(!X.seller)X.seller=await window.triCoach.seller().catch(()=>({}));if(!X.links)X.links=await window.triCoach.payLinks().catch(()=>({}));
     if(!X.ov)X.ov=await window.triCoach.overview().catch(()=>null);contractSheet(b.dataset.uid,b.dataset.sg)}
   else if(a==="ctshow"){const c=(X.contracts||[]).find(x=>x.id==b.dataset.id);if(c)openSheet(`<h2>Vertrag ${esc(clientName(c.client_id))}</h2><div class="card" style="white-space:pre-wrap;font-size:.85rem">${esc(c.body)}</div>${c.billing_address?`<p class="tag">Rechnungsanschrift: ${esc(c.billing_address)}</p>`:""}`)}
