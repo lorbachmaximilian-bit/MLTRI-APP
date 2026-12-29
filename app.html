@@ -220,6 +220,9 @@ table.ex{width:100%;border-collapse:collapse;font-size:.84rem;margin-top:10px}
 table.ex th{text-align:left;font-size:.7rem;color:var(--ink-soft);font-weight:600;padding:4px 6px;border-bottom:1px solid var(--line)}
 table.ex td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .ex4{display:grid;grid-template-columns:2fr .7fr .8fr auto;gap:6px;align-items:end}
+.fpick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.fpick button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 8px;font-size:.86rem;font-weight:600}
+.fpick button.on{background:var(--green);border-color:var(--green);color:#fff}
 .meal{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .meal:last-child{border-bottom:0}
 .meal .tm{width:46px;flex:none;font-weight:700;font-size:.85rem;color:var(--ink-soft)}
@@ -960,19 +963,22 @@ function morningCard(){
     ${fold?"":`<div class="mtxt">${esc(m.text||"")}</div>${sig}${sug}
     <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${ckBtn}${stale?`<span class="d">Dein Check kam nach dem Update. Ich passe es bei der nächsten Runde an.</span>`:""}</div>`}</div>`}
 function morningSheet(){
-  const day=mToday(),c=clone((S.mcheck&&S.mcheck.get(day))||{});
+  const day=mToday(),c=clone((S.mcheck&&S.mcheck.get(day))||{});let food=foodToday();
   const scale=(k,l)=>`<label>${l}</label><div class="seg ci" data-k="${k}">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" class="${+c[k]===n?"on":""}">${n}</button>`).join("")}</div>`;
   openSheet(`<h2>Morgen-Check</h2><p class="tag">${esc(fmtDate(new Date()))} · 1 = schlecht, 5 = super</p>
     <form id="mcf">${MC.map(([k,l])=>scale(k,l)).join("")}
     <label>Schmerzen (0 = keine, 10 = stark), z. B. Schambein</label><div class="seg ci" data-k="pain">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" data-n="${n}" class="${c.pain!=null&&+c.pain===n?"on":""}" style="padding:7px 0">${n}</button>`).join("")}</div>
+    <label>Frühstück heute (optional)</label><div class="fpick" id="mcfood" data-notrack>${Object.entries(FDAY).map(([k,v])=>`<button type="button" data-f="${k}" class="${food===k?"on":""}">${v}</button>`).join("")}</div>
     <label>Notiz (optional)</label><textarea name="note" rows="2" placeholder="z. B. schlecht geschlafen, Termin um 18 Uhr, Hals kratzt …">${esc(c.note||"")}</textarea>
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" type="submit" style="flex:1">Speichern</button><button class="btn ghost" type="button" id="mcx">Abbrechen</button></div></form>`,el=>{
     el.querySelectorAll(".seg.ci").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;g.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));c[g.dataset.k]=+b.dataset.n});
+    el.querySelector("#mcfood").onclick=e=>{const b=e.target.closest("button");if(!b)return;food=food===b.dataset.f?"":b.dataset.f;
+      el.querySelectorAll("#mcfood button").forEach(x=>x.classList.toggle("on",x.dataset.f===food))};
     el.querySelector("#mcx").onclick=closeSheet;
     el.querySelector("#mcf").onsubmit=async e=>{e.preventDefault();
       if(MC.some(([k])=>!c[k])){toast("Bitte alle vier Werte wählen");return}
       const d={...c,date:day,note:el.querySelector('[name="note"]').value.trim(),ts:new Date().toISOString()};
-      if(!S.mcheck)S.mcheck=new Map();S.mcheck.set(day,d);closeSheet();render();
+      foodSet(food);if(!S.mcheck)S.mcheck=new Map();S.mcheck.set(day,d);closeSheet();render();
       if(S.db)try{await S.db.doc("mcheck/"+day).set(d);toast("Gespeichert")}catch(_){toast("Speichern fehlgeschlagen")}}})}
 async function morningSaveCheck(day,c){if(!S.mcheck)S.mcheck=new Map();S.mcheck.set(day,c);render();
   if(S.db)try{await S.db.doc("mcheck/"+day).set(c)}catch(_){toast("Speichern fehlgeschlagen")}}
@@ -1653,17 +1659,17 @@ function sessFuel(s){
   return {during,g,total:0}}
 const POOL={
   pre:["Banane + Reiswaffel mit Honig","Bagel mit Marmelade","Rühls Milchreis","Toast mit Honig + Espresso","Datteln + Banane","Reiswaffeln mit Marmelade"],
-  pree:["nüchtern locker oder eine Banane","Espresso + ein paar Datteln","eine Banane"],
-  breakfast:["Deine Milchreis-Bowl: Milchreis oder Haferflocken mit körnigem Frischkäse, Banane und Beeren","Overnight Oats mit Skyr, Beeren und Honig","Sauerteigbrot mit Rührei + O-Saft","Porridge mit Banane, Erdnussbutter und Zimt","Bagels mit Frischkäse, Putenbrust und Gurke","Müsli mit Milch, Skyr und Obst","Haferflocken-Pancakes mit Banane und Ahornsirup"],
+  pree:["Toast mit Marmelade","Espresso + ein paar Datteln","eine Banane"],
+  breakfast:["Bowl: Milchreis oder Haferflocken mit körnigem Frischkäse, Banane und Beeren","Overnight Oats mit Skyr, Beeren und Honig","Sauerteigbrot mit Rührei + O-Saft","Porridge mit Banane, Erdnussbutter und Zimt","Bagels mit Frischkäse, Putenbrust und Gurke","Müsli mit Milch, Skyr und Obst","Haferflocken-Pancakes mit Banane und Ahornsirup"],
   recovery:["Shake aus Whey, Banane und Milch","Skyr mit Honig und Haferflocken","Rühls Milchreis mit eingerührtem Whey","Kakao + Laugenbrötchen","Bagel mit Hüttenkäse und Honig","Joghurt mit Granola + Saftschorle"],
   lunch:["Reis-Bowl mit Hähnchen, Gemüse und Teriyaki","Nudeln mit Bolognese","Ofenkartoffeln mit Kräuterquark und Lachs","Wraps mit Pute, Bohnen, Mais und Reis","Gnocchi mit Tomatensauce und Mozzarella","Linsen-Curry mit Reis","Couscous-Salat mit Feta und Hähnchen"],
   packed:["Sauerteig-Sandwiches mit Pute + Banane","Nudelsalat mit Hähnchen in der Box","Reis mit Hähnchen und Gemüse in der Box","Wraps mit Thunfisch und Mais","Bagels mit Hähnchen + Milchreis"],
   work:["Rühls Milchreis to go","Banane + Müsliriegel","Brezel + Trinkjoghurt","Reiswaffeln mit Nussmus + Apfel","Skyr-Drink + Banane"],
   snack:["Skyr mit Beeren","Sauerteigbrot mit Hüttenkäse","Apfel + Handvoll Nüsse","Rühls Milchreis","Joghurt mit Granola","Banane + Proteinriegel"],
-  dinner:["Spaghetti Bolognese mit Salat","Hähnchen-Curry mit Reis","Ofenlachs mit Kartoffeln und Brokkoli","Chili con Carne mit Reis und Brot","Pizza-Abend: Sauerteig-Pizza, jeder belegt selbst","Fajitas zum Selberbauen mit Hähnchen, Paprika und Guacamole","Gnocchi-Pfanne mit Tomate, Spinat und Mozzarella","Dein Klassiker: Fleisch, Kartoffeln und Salat","Kartoffel-Hack-Auflauf mit Käse","Asia-Nudelpfanne mit Rind und Gemüse","Burger-Abend mit Ofenkartoffeln","Fischstäbchen mit Kartoffelpüree und Erbsen","Lasagne mit Salat","Sonntagsbraten mit Kartoffeln und Rotkohl"],
+  dinner:["Spaghetti Bolognese mit Salat","Hähnchen-Curry mit Reis","Ofenlachs mit Kartoffeln und Brokkoli","Chili con Carne mit Reis und Brot","Pizza-Abend: Sauerteig-Pizza, jeder belegt selbst","Fajitas zum Selberbauen mit Hähnchen, Paprika und Guacamole","Gnocchi-Pfanne mit Tomate, Spinat und Mozzarella","Fleisch, Kartoffeln und Salat","Kartoffel-Hack-Auflauf mit Käse","Asia-Nudelpfanne mit Rind und Gemüse","Burger-Abend mit Ofenkartoffeln","Fischstäbchen mit Kartoffelpüree und Erbsen","Lasagne mit Salat","Sonntagsbraten mit Kartoffeln und Rotkohl"],
   dinnerload:["Große Portion Nudeln mit Tomatensauce und Hähnchen","Risotto mit Hähnchen und Erbsen","Reis-Pfanne mit Rind und Gemüse, extra Reis"],
   late:["Schoko-Himbeer: Skyr mit TK-Himbeeren und Kakao","Mango-Kokos: Skyr mit TK-Mango und Kokosflocken","Schwarzwälder: Skyr mit TK-Kirschen, Kakao und Vanille","Erdbeer-Cheesecake: Skyr mit TK-Erdbeeren und zerbröseltem Butterkeks","Blaubeer-Crunch: Skyr mit TK-Blaubeeren, Zimt und Haferflocken","Bananensplit: Skyr mit gefrorenen Bananenscheiben und Kakaonibs","Beeren-Vanille: Skyr mit TK-Beerenmix und Vanille"],
-  lateweekend:["Ninja Creami pur: Whey und Milch – ohne Süßstoff, ohne Mix-Ins","Skyr mit TK-Beeren nach Wahl"]
+  lateweekend:["Eis aus der Ninja Creami","Skyr mit TK-Beeren nach Wahl"]
 };
 function pickDay(pool,date){const n=Math.floor(parseIso(date).getTime()/864e5);const a=POOL[pool];return a[((n%a.length)+a.length)%a.length]}
 function pick(pool,date,k){const n=Math.floor(parseIso(date).getTime()/864e5);const a=POOL[pool];return a[(n+k*3)%a.length]}
@@ -1704,24 +1710,29 @@ function dayNutrition(date){
   meals.forEach((m,i)=>{m.carbs=Math.round(avail*m.w/wsum/5)*5;m.eg=/^(dinner|late|lateweekend)$/.test(m.pool)?pickDay(m.pool,date):pick(m.pool,date,i)});
   meals.sort((a,b)=>a.t-b.t);
   return {type,cls,ckg:ckgReal,total,carbs,protein,fat,tk,fuel,fuelG,meals,ss}}
+// Eine Entscheidung am Morgen, danach nichts mehr überlegen. Bewusst ohne Mengen, Uhrzeiten, Abhaken und Verlauf:
+// Die Auswahl liegt nur auf diesem Gerät, gilt nur heute und wird beim nächsten Tag überschrieben.
+const FDAY={reis:"Milchreis",familie:"Brötchen mit der Familie",idee:"Gib mir einen Vorschlag",da:"Einfach, was da ist"};
+function foodToday(){try{const x=JSON.parse(localStorage.getItem("mltri_foodday")||"null");return x&&x.d===iso(new Date())&&FDAY[x.k]?x.k:""}catch(_){return""}}
+function foodSet(k){try{if(k)localStorage.setItem("mltri_foodday",JSON.stringify({d:iso(new Date()),k}));else localStorage.removeItem("mltri_foodday")}catch(_){}}
+const FORD=["pree","breakfast","lunch","work","pre","snack","dinner","dinnerload","late","lateweekend"];
 function renderNutrition(){
-  const date=S.nutDate||iso(new Date()),dt=parseIso(date),n=dayNutrition(date),wt=+S.settings.weight||70;
-  const kc=[n.carbs*4,n.protein*4,n.fat*9],ks=kc.reduce((a,b)=>a+b,0);
-  const items=[];n.meals.forEach(m=>items.push({t:m.t,meal:m}));n.ss.forEach(s=>items.push({t:tmin(s.time)??0,sess:s}));items.sort((a,b)=>a.t-b.t);
+  const today=iso(new Date()),date=S.nutDate||today,dt=parseIso(date),n=dayNutrition(date),isT=date===today,k=isT?foodToday():"";
   let h=`<div class="weeknav"><button class="iconbtn" data-act="nprev" aria-label="Vortag">‹</button>
     <h2>${WDL[(dt.getDay()+6)%7]} ${fmtDate(dt)}</h2><button class="iconbtn" data-act="nnext" aria-label="Nächster Tag">›</button></div>
-    ${date!==iso(new Date())?`<button class="add" style="margin:-4px 0 12px" data-act="ntoday">Zu heute</button>`:""}
-    <div class="card"><div class="row between"><span class="badge t-${n.cls}">${n.type}</span></div>
-    <p style="margin:10px 0 0">${n.cls==="light"?"Normal essen, bis du satt bist.":"Viel Training heute: Kohlenhydrate rund um die Einheiten, jede Mahlzeit bis satt."}</p></div>
-    <h3 class="sectiontitle">Tagesablauf</h3><div class="card" style="padding:4px 14px">`;
-  items.forEach(it=>{
-    if(it.sess){const s=it.sess,f=sessFuel(s);
-      h+=`<div class="meal train"><div class="tm num">${esc(s.time||"")}</div><div><div class="mt2">${esc(s.title)}</div>
-        <div class="gr">${fmtDur(sessMin(s))}</div><div class="eg">${esc(f.during)}</div></div></div>`}
-    else{const m=it.meal;
-      h+=`<div class="meal"><div class="tm num">${tstr(m.t)}</div><div><div class="mt2">${esc(m.title)}</div>
-        ${m.extra?`<div class="gr">${esc(m.extra)}</div>`:""}<div class="eg">z. B. ${esc(m.eg)}</div></div></div>`}});
-  h+=`</div><p class="tag" style="margin:12px 2px 0">Keine Mengen, kein Tracking. Die Beispiele sind Ideen, keine Pflicht – tauschen ist jederzeit okay. Zu jeder Mahlzeit gilt: essen, bis du satt bist.</p>`;
+    ${isT?"":`<button class="add" style="margin:-4px 0 12px" data-act="ntoday">Zu heute</button>`}`;
+  if(isT&&!k)return h+`<div class="card"><b>Was gibt’s heute zum Frühstück?</b><p class="tag" style="margin:4px 0 0">Einmal tippen, den Rest des Tages übernimmt die App.</p>
+    <div class="fpick">${Object.entries(FDAY).map(([x,v])=>`<button type="button" data-act="fday" data-k="${x}" data-notrack>${v}</button>`).join("")}</div></div>`;
+  const ch=isT?`<button class="add" style="margin-top:10px" data-act="fday" data-k="">Andere Auswahl</button>`:"";
+  const tr=n.ss.filter(s=>s.sport!=="other"&&sessMin(s)>0);
+  const train=tr.length?`<h3 class="sectiontitle">Beim Training</h3><div class="card" style="padding:4px 14px">${tr.map(s=>`<div class="meal train"><div><div class="mt2">${esc(s.title)}</div><div class="eg">${esc(sessFuel(s).during)}</div></div></div>`).join("")}</div>`:"";
+  if(k==="da")return h+`<div class="card"><b>Heute gibt’s, was da ist.</b><p style="margin:6px 0 0">Vom Frühstück bis zum Abend, auch rund ums Training. Mehr musst du heute nicht planen.</p></div>${ch}`+train;
+  const ms=n.meals.slice().sort((a,b)=>(a.title==="Vor Einheit 1"?-1:FORD.indexOf(a.pool))-(b.title==="Vor Einheit 1"?-1:FORD.indexOf(b.pool)));
+  h+=`<div class="card" style="padding:4px 14px">${ms.map(m=>{
+    const t={"Vor Einheit 1":"Vor dem Training","Snack vor Einheit 2":"Vor der zweiten Einheit"}[m.title]||m.title.replace(/ = Recovery| · Vorabend Big Day/,"");
+    const eg=m.pool==="breakfast"&&k==="reis"?"Milchreis":m.pool==="breakfast"&&k==="familie"?"Brötchen mit der Familie":m.eg;
+    return `<div class="meal"><div><div class="mt2">${esc(t)}</div><div class="eg">${esc(eg)}</div></div></div>`}).join("")}</div>
+    ${ch}<p class="tag" style="margin:12px 2px 0">Gibt es zu Hause etwas anderes? Dann iss das. Passt genauso.</p>`+train;
   return h}
 
 // ---------- Sheets ----------
@@ -2343,6 +2354,7 @@ document.getElementById("main").addEventListener("click",e=>{
   else if(a==="nut"){S.nutDate=t.dataset.date;S.view="nutrition";render();window.scrollTo(0,0)}
   else if(a==="nprev"){S.nutDate=iso(addDays(parseIso(S.nutDate||iso(new Date())),-1));render()}
   else if(a==="nnext"){S.nutDate=iso(addDays(parseIso(S.nutDate||iso(new Date())),1));render()}
+  else if(a==="fday"){foodSet(t.dataset.k);render();window.scrollTo(0,0)}
   else if(a==="ntoday"){S.nutDate=iso(new Date());render()}
   else if(a==="openwk"){const w=anyWk(t.dataset.id);if(w)builderSheet(S.workouts.get(w.id)||clone(w))}
   else if(a==="newlog")logSheet({id:"",date:iso(new Date()),sport:"run"},false);
