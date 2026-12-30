@@ -277,6 +277,7 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips span{background:var(--bg);border-radius:20px;padding:4px 10px;font-size:.76rem}
 .trow{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;gap:6px;font-size:.8rem;padding:6px 0;border-top:1px solid var(--line)}
 .trow.hd{font-weight:600;color:var(--ink-soft);border-top:0;font-size:.72rem}
+.itb{display:inline-block;font-size:.68rem;font-weight:700;border-radius:6px;padding:1px 7px;margin-right:6px;color:var(--ink)}
 .it-locker{background:var(--green-soft)!important}.it-moderat{background:var(--gold-soft)!important}.it-hart{background:#f3dcd4!important;color:#8a2f1d}
 @media (prefers-color-scheme:dark){.it-hart{background:#3a1f19!important;color:#f0b9a6}}
 #ride{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
@@ -1260,7 +1261,7 @@ function renderPlan(){
       h+=`<div class="sess${s.done?" done":""}${!s.done&&paSkip(x.key,s.id)?" skip":""}"><div class="stripe" style="background:${sportColor(s.sport)}"></div>
         <div class="body" data-act="sess" data-date="${x.key}" data-id="${s.id}">
           <div class="t">${s.time?`<span class="num">${esc(s.time)}</span> · `:""}${esc(s.title)}${s.key?'<span class="key">KEY</span>':""}${paSkip(x.key,s.id)?`<span class="pask">fällt aus</span>`:""}${s.movedFrom?`<span class="pamv">↪ von ${paDow(s.movedFrom)}</span>`:""}</div>
-          <div class="d"><span class="tag">${esc(SPORTS[s.sport]||"")}</span>${mi?" · "+fmtDur(mi):""}${k?" · "+fmtK(k)+" kcal":""}${whereTag(whereOf(s))}</div>${eqChips(sessEq(s))}</div>
+          <div class="d">${intBadge(s)}<span class="tag">${esc(SPORTS[s.sport]||"")}</span>${mi?" · "+fmtDur(mi):""}${k?" · "+fmtK(k)+" kcal":""}${ftpText(s)}${whereTag(whereOf(s))}</div>${eqChips(sessEq(s))}</div>
         <button class="chk${s.done?" on":""}" data-act="toggle" data-date="${x.key}" data-id="${s.id}" aria-label="Erledigt">${s.done?"✓":""}</button></div>`});
     h+=`<button class="add" data-act="addsess" data-date="${x.key}">+ Einheit</button></section>`});
   return h}
@@ -1289,10 +1290,19 @@ function sampleWeekCard(){
       <div style="flex:1;min-width:0">${sp?`<b>${esc(t)}</b><div class="tag">${esc(SPORTS[sp]||"")} · ${esc(x)}</div>`:`<span class="tag">${esc(t)}</span>`}</div></div>`).join("")}
     <div class="tag" style="margin-top:8px">Dein echter Plan erscheint dann hier im Kalender, und auf Wunsch kommen die Einheiten automatisch auf deine Sportuhr.</div></div>`}
 const INT_L={locker:"Locker",moderat:"Moderat",hart:"Hart"};
+// Intensität einer Einheit im Kalender: kommt vom hinterlegten Workout (wie in der Bibliothek). Ohne Workout wird nicht geraten.
+function sIntensity(s){if(s.intensity&&INT_L[s.intensity])return s.intensity;const w=s.workoutId?S.workouts.get(s.workoutId):null;return w?wIntensity(w):""}
+function intBadge(s){const i=sIntensity(s);return i?`<span class="itb it-${i}">${INT_L[i]}</span>`:""}
+// Rad: Ø und höchster Zielwert in % der FTP (so geplant, ohne Pausenschritte beim Höchstwert)
+function ftpPct(w){if(!w||w.sport!=="bike")return null;let t=0,a=0,m=0;flatten(w.steps).forEach(s=>{const d=+s.dur||0;t+=d;a+=d*stepMid(s);if(s.type!=="rest")m=Math.max(m,+s.hi||0,+s.lo||0)});
+  return t&&a?{avg:Math.round(a/t),max:Math.round(m)}:null}
+function ftpText(s){const f=ftpPct(s.workoutId?S.workouts.get(s.workoutId):null);return f?` · <span class="num" style="white-space:nowrap">Ø ${f.avg} % · max. ${f.max} % FTP</span>`:""}
 function wIntensity(w){if(w.intensity&&INT_L[w.intensity])return w.intensity;
   if(w.sport==="strength")return "moderat";
   const flat=flatten(w.steps);let t=0,a=0,hiT=0,ssT=0,tmT=0;
-  flat.forEach(s=>{const d=stepTime(w,s),v=stepInt(w,s)/100;t+=d;a+=d*Math.pow(v,4);if(s.type==="active"&&v>=(w.sport==="bike"?1.05:1.0))hiT+=d;
+  flat.forEach(s=>{const d=stepTime(w,s),v=stepInt(w,s)/100;t+=d;a+=d*Math.pow(v,4);
+    // Schwimmen: Pausen sind keine harte Zeit, kurze 50er genau im CSS-Tempo (Technik, Antritte) auch nicht
+    if(s.type==="active"&&v>=(w.sport==="bike"?1.05:1.0)&&!(w.sport==="swim"&&v<=1&&+s.dist<=50))hiT+=w.sport==="swim"?d-(+s.rest||0):d;
     if(s.type==="active"&&v>=.88)ssT+=d;if(s.type==="active"&&v>=.76)tmT+=d});
   const ni=t?Math.pow(a/t,.25):0;
   if(w.sport==="bike"){if(hiT>=240||ssT>=1200||ni>=.83)return "hart";if(tmT>=1200||ni>=.73)return "moderat";return "locker"}
@@ -1806,11 +1816,11 @@ function closeSheet(){SHEET_GUARD=null;document.getElementById("sheetRoot").inne
 function sessionSheet(date,id,opt){
   const doc=dayDoc(date);const s=(doc.sessions||[]).find(x=>x.id===id);if(!s)return;
   const w=s.workoutId?S.workouts.get(s.workoutId):null;const st=w?wStats(w):null;const dt=parseIso(date);
-  let h=`<div class="row between"><span class="tag" style="color:${sportColor(s.sport)}">${SPORTS[s.sport]||""}${s.key?" · KEY":""}</span><span class="tag">${WDL[(dt.getDay()+6)%7]} ${fmtDate(dt)}${s.time?" · "+esc(s.time):""}</span></div>
+  let h=`<div class="row between"><span class="tag" style="color:${sportColor(s.sport)}">${intBadge(s)}${SPORTS[s.sport]||""}${s.key?" · KEY":""}</span><span class="tag">${WDL[(dt.getDay()+6)%7]} ${fmtDate(dt)}${s.time?" · "+esc(s.time):""}</span></div>
     <h2>${esc(s.title)}</h2>
     ${actualHtml(date,id)}
     <div class="kv"><div><b class="num">${fmtDur(sessMin(s))}</b><span>Dauer</span></div><div><b class="num">${fmtK(sessKcal(s))}</b><span>kcal</span></div>
-    ${st&&w.sport==="bike"?`<div><b class="num">${Math.round(st.avgW)} W</b><span>Ø Leistung</span></div><div><b class="num">${fmtK(st.kj)}</b><span>kJ</span></div>`:""}
+    ${st&&w.sport==="bike"?`<div><b class="num">${Math.round(st.avgW)} W</b><span>Ø Leistung</span></div>${(f=>f?`<div><b class="num">${f.avg} %</b><span>Ø der FTP</span></div><div><b class="num">${f.max} %</b><span>max. der FTP</span></div>`:"")(ftpPct(w))}<div><b class="num">${fmtK(st.kj)}</b><span>kJ</span></div>`:""}
     ${st&&w.sport==="run"?`<div><b class="num">${f1(st.km)}</b><span>km</span></div><div><b class="num">${pace(st.avgKmh)}</b><span>Ø /km</span></div>`:""}
     ${st&&w.sport==="swim"?`<div><b class="num">${fmtK(st.m)} m</b><span>Distanz</span></div><div><b class="num">${fmtP100(st.p100)}</b><span>Ø /100 m</span></div>`:""}</div>
     ${(()=>{const x=whereOf(s);return x?`<div class="wherebox"><b>${x.label}</b>${x.why?" – "+esc(x.why):""}</div>`:""})()}
@@ -1865,7 +1875,7 @@ function lapsHtml(e){
 function stepListHtml(w){
   if(w.sport==="strength")return exTable(w);
   const li=s=>w.sport==="swim"?`<li><b>${s.dist} m</b> ${esc(TYPES[s.type]||"")} · ${targetText(w.sport,s).replace(/^\d+ m · /,"")}${s.note?" · "+esc(s.note):""}</li>`
-    :`<li><b>${fmtSec(s.dur)}</b> ${esc(TYPES[s.type]||"")} · ${targetText(w.sport,s)}${s.note?" · "+esc(s.note):""}</li>`;
+    :`<li><b>${fmtSec(s.dur)}</b> ${esc(TYPES[s.type]||"")} · ${targetText(w.sport,s)}${w.sport==="bike"?` (${+s.hi&&+s.hi!==+s.lo?`${+s.lo}–${+s.hi}`:+s.lo} %)`:""}${s.note?" · "+esc(s.note):""}</li>`;
   return `<ol class="steplist">${(w.steps||[]).map(s=>s.kind==="repeat"?`<li><b>${s.count}×</b><ul class="steplist">${(s.steps||[]).map(li).join("")}</ul></li>`:li(s)).join("")}</ol>`}
 
 function exTable(w){
