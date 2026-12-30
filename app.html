@@ -437,7 +437,7 @@ const FEC_SVC="6e40fec1-b5a3-f393-e0a9-e50e24dcca9e",FEC_TX="6e40fec2-b5a3-f393-
 const BT={dev:null,mode:null,cp:null,fec:null,hrDev:null,p:0,c:0,h:0,t:0,q:Promise.resolve(),status:"",ps:[],lastW:null,lastG:null,lastSet:0,lost:false,foreign:null,lim:0};
 // Watt-Glättung: jede Trainer-Meldung (meist 2–4 pro Sekunde) wird gesammelt, Anzeige = echter Durchschnitt über die Zeit statt Einzelwerte.
 // Einzelne 0-W-Meldungen beim Treten (Kadenz > 20) sind Übertragungsfehler, keine echte Leistung: nicht in die Anzeige/Aufzeichnung nehmen, nur zählen.
-function btPush(){const n=Date.now();if(BT.p<=0&&BT.c>20){BT.zero=(BT.zero||0)+1;return}if(BT.lastPkt&&n-BT.lastPkt>2500){BT.gaps=(BT.gaps||0)+1;rlog("G",Math.round((n-BT.lastPkt)/100)/10)}BT.lastPkt=n;BT.ps.push([n,BT.p]);while(BT.ps.length&&n-BT.ps[0][0]>31000)BT.ps.shift()}
+function btPush(){BT.pAt=Date.now();const n=Date.now();if(BT.p<=0&&BT.c>20){BT.zero=(BT.zero||0)+1;return}if(BT.lastPkt&&n-BT.lastPkt>2500){BT.gaps=(BT.gaps||0)+1;rlog("G",Math.round((n-BT.lastPkt)/100)/10)}BT.lastPkt=n;BT.ps.push([n,BT.p]);while(BT.ps.length&&n-BT.ps[0][0]>31000)BT.ps.shift()}
 function btAvg(sec){const n=Date.now();if(n-BT.t>4000)return 0;let a=BT.ps.filter(x=>n-x[0]<=sec*1000);if(!a.length)a=BT.ps.slice(-2);return a.length?a.reduce((x,y)=>x+y[1],0)/a.length:BT.p}
 // FTMS-Status: der Trainer meldet jede Änderung des Zielwerts. Kommt ein Wert, den die App nicht gesendet hat, steuert ein anderes Gerät mit (z. B. Garmin-Uhr/Edge mit Workout).
 function btFtmsStatus(dv){if(!dv||dv.byteLength<1)return;const op=dv.getUint8(0);
@@ -460,11 +460,29 @@ async function btStep(label,fn){try{return await fn()}catch(e){const x=new Error
 const btOnIBD=e=>parseIBD(e.target.value),btOnCp=e=>btCpInd(e.target.value),btOnSt=e=>btFtmsStatus(e.target.value),btOnFec=e=>parseFEC(e.target.value);
 // „Nur anzeigen“: Trainer nur mitlesen (Watt, Kadenz, Tempo), nie steuern – z. B. wenn der Garmin Edge das ERG macht.
 function btRO(){return !!S.settings.rideReadOnly}
-async function btFTMS(g){BT.chs=[];
+// Der Tacx Flux S sendet nach dem Verbinden von selbst keine FTMS-Werte (30.12.). Deshalb der Reihe nach, bis Watt kommen:
+// FTMS mitlesen → Leistungsdienst (0x1818) → Tacx-Datenkanal → einmal Steuerung anfordern (0x00) → einmal Start (0x07). Nie Zielwatt oder Steigung.
+async function btROWake(g,sv){const id=BT.roId=(BT.roId||0)+1,t0=Date.now();const ok=()=>BT.roId===id&&btRO()&&BT.g===g&&!!BT.mode;
+  const got=async ms=>{for(let i=0;i<ms/250;i++){if((BT.pAt||0)>t0)return true;if(!ok())return true;await btSleep(250)}return false};
+  const sub=async(c,f)=>{c.addEventListener("characteristicvaluechanged",f);await btTimeout(c.startNotifications(),3000);BT.chs.push(c)};
+  let cp=null;const need=async()=>{if(cp)return;const c=await sv.getCharacteristic(FTMS_CP);try{await sub(c,btOnCp)}catch(e){}cp=c};
+  const steps=[["FTMS",async()=>{}],["Leistungsdienst",async()=>sub(await (await g.getPrimaryService(U(0x1818))).getCharacteristic(U(0x2A63)),btOnCPS)],
+    ["Tacx-Kanal",async()=>sub(await (await g.getPrimaryService(FEC_SVC)).getCharacteristic(FEC_TX),btOnFec)],
+    ["Anmeldung",async()=>{await need();await btCp(cp,new Uint8Array([0x00]),0x00)}],["Start",async()=>{await need();await btCp(cp,new Uint8Array([0x07]),0x07)}]];
+  BT.roBusy=true;BT.roVia="suche Werte …";drawRide();
+  try{for(const [n,f] of steps){if(!ok())return;try{await btTimeout(f(),6000)}catch(e){rlog("OE",n+": "+btErr(e).slice(0,40));continue}
+      if(await got(2500)){if(ok()){BT.roVia="Werte über "+n;rlog("O",n)}return}}
+    if(ok()){BT.roVia="keine Werte, bitte kurz treten";rlog("O","keine")}
+  }finally{if(BT.roId===id){BT.roBusy=false;BT.conAt=Date.now();drawRide()}}}
+// Leistungsdienst: Watt, dazu Kadenz aus den Kurbelumdrehungen
+function btOnCPS(e){const d=e.target.value;if(!d||d.byteLength<4)return;const f=d.getUint16(0,true);BT.p=d.getInt16(2,true);let i=4;if(f&1)i+=1;if(f&4)i+=2;if(f&16)i+=6;
+  if(f&32&&i+4<=d.byteLength){const n=d.getUint16(i,true),t=d.getUint16(i+2,true),o=BT.crk;if(!o)BT.crk={n,t,at:Date.now()};else if(t!==o.t){const dn=(n-o.n)&65535,dt=((t-o.t)&65535)/1024;if(dn<20&&dt>0)BT.c=Math.round(dn/dt*60);BT.crk={n,t,at:Date.now()}}else if(Date.now()-o.at>3000)BT.c=0}
+  BT.t=Date.now();btPush()}
+async function btFTMS(g){BT.chs=[];BT.crk=null;
   const sv=await btStep("FTMS-Dienst",()=>g.getPrimaryService(FTMS_SVC));
   let gotData=false;
   try{const d=await sv.getCharacteristic(FTMS_IBD);await d.startNotifications();d.addEventListener("characteristicvaluechanged",btOnIBD);BT.chs.push(d);gotData=true}catch(e){console.warn("ibd",e)}
-  if(btRO()){if(!gotData)throw new Error("FTMS-Daten nicht lesbar");BT.cp=null;BT.fec=null;BT.ctl=0;BT.ack=null;BT.foreign=null;BT.lost=false;BT.mode="ftms";BT.g=g;BT.conAt=Date.now();BT.wd=0;return gotData}
+  if(btRO()){BT.cp=null;BT.fec=null;BT.ctl=0;BT.ack=null;BT.foreign=null;BT.lost=false;BT.mode="ftms";BT.g=g;BT.conAt=Date.now();BT.wd=0;btROWake(g,sv);return gotData}
   const cp=await btStep("FTMS-Steuerung",()=>sv.getCharacteristic(FTMS_CP));
   try{await cp.startNotifications();cp.addEventListener("characteristicvaluechanged",btOnCp);BT.chs.push(cp)}catch(e){console.warn("cp notify",e)}
   try{const st=await sv.getCharacteristic(U(0x2ADA));await st.startNotifications();st.addEventListener("characteristicvaluechanged",btOnSt);BT.chs.push(st)}catch(e){console.warn("ftms status",e)}
@@ -494,7 +512,7 @@ async function btTrainer(){
 // nach 10 s Stille die Benachrichtigungen neu anmelden (erst nur den Datenkanal, ab dem 2. Versuch alle), ohne zu trennen – ERG läuft dabei weiter. Höchstens 3 Versuche, dann Hinweis.
 function btSilent(){return BT.mode?Date.now()-Math.max(BT.t||0,BT.conAt||0):0}
 function btTimeout(p,ms){return Promise.race([p,new Promise((_,x)=>setTimeout(()=>x(new Error("Zeitüberschreitung")),ms))])}
-async function btWatch(){if(!BT.mode||BT.rc||BT.relink||BT.wdOn)return;if(btSilent()<10000){BT.wd=0;return}
+async function btWatch(){if(!BT.mode||BT.roBusy||BT.rc||BT.relink||BT.wdOn)return;if(btSilent()<10000){BT.wd=0;return}
   if((BT.wd||0)>=3||Date.now()-(BT.wdAt||0)<15000)return;BT.wdOn=true;BT.wd=(BT.wd||0)+1;BT.wdAt=Date.now();rlog("N",BT.wd);
   try{for(const c of (BT.chs||[]).slice(0,BT.wd>1?9:1)){try{await btTimeout(c.stopNotifications(),2000)}catch(e){}try{await btTimeout(c.startNotifications(),3000)}catch(e){rlog("NE",btErr(e).slice(0,40))}}}finally{BT.wdOn=false;BT.wdAt=Date.now()}}
 // „Trainer“ antippen, wenn er schon einmal verbunden war: direkt neu verbinden statt suchen. Solange das iPad die alte Verbindung hält,
@@ -639,7 +657,7 @@ function rideCtx(){const s=R.steps[Math.min(R.idx,R.steps.length-1)],tg=Math.rou
 function rideAblauf(){const ss=R.sessionId?(dayDoc(R.date).sessions||[]).find(x=>x.id===R.sessionId):null;const d=[ss&&ss.desc,R.w.desc].filter(Boolean);
   return `<details class="card rabl" data-r="abl"${R.abl?" open":""}><summary><b>Beschreibung &amp; Schritte</b></summary>${d.map(x=>`<div class="desc">${esc(x)}</div>`).join("")}${stepListHtml(R.w)}</details>`}
 function rideStat(){let t=BT.status||"Trainer einschalten, dann verbinden. Eine Garmin-Uhr darf parallel aufzeichnen, aber den Trainer nicht steuern.";
-  if(btRO())t+=" · Nur anzeigen: Die App steuert den Trainer nicht.";
+  if(btRO())t+=" · Nur anzeigen: Die App sendet keine Zielwatt"+(BT.mode&&BT.roVia?" ("+BT.roVia+")":"");
   if(BT.mode&&BT.ack)t+=" · "+(typeof BT.ack.w==="number"?"ERG "+BT.ack.w+" W":BT.ack.w)+" "+BT.ack.s;
   if(BT.mode&&(BT.zero||BT.gaps))t+=` · Übertragung: ${BT.zero||0}× 0 W ausgefiltert, ${BT.gaps||0}× Lücke`;return esc(t)}
 function rideWarn(){const w=[];if(!R||!BT.mode)return "";
