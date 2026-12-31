@@ -301,6 +301,7 @@ nav.bar button{position:relative}nav.bar button .nd{position:absolute;top:2px;ri
 .rhud .rbox.ok b{color:#86e39f}.rhud .rbox.lo b{color:#ffd166}.rhud .rbox.hi b{color:#ff9a8a}
 @media (min-width:700px){.rhud{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.rhud .rbox b{font-size:2.1rem}.rhud .rbox.main b{font-size:2.9rem}.rhud .rbox.sm b{font-size:1.4rem}}
 .rcd5{float:right;font-weight:800;color:var(--danger)}.rabl{margin:8px 0}.rabl summary{cursor:pointer;padding:2px 0}.rabl .desc{margin:8px 0;font-size:.88rem;white-space:pre-wrap}
+.rro{background:#b3261e;color:#fff;border-radius:10px;padding:10px 12px;margin:0 0 8px;font-size:.85rem}.rro b{display:block;font-size:1.15rem;letter-spacing:.03em}
 .rwarn{background:var(--gold-soft);border-left:4px solid var(--gold);border-radius:10px;padding:8px 10px;font-size:.8rem;margin:0 0 8px}
 .rwbar{display:flex;gap:6px;margin-bottom:6px}.rwbar .btn{flex:1}.rwgh{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:.78rem;color:var(--ink-soft)}.rwgh .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 10px;font:inherit;font-size:.8rem;cursor:pointer;color:var(--ink)}
 .avrow{display:flex;align-items:center;gap:8px;margin:6px 0}.avrow b{width:96px;font-size:.78rem;flex:none}.avrow div{display:flex;flex-wrap:wrap;gap:5px}.sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}.sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface) inset}
@@ -460,7 +461,8 @@ const btSleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function btStep(label,fn){try{return await fn()}catch(e){const x=new Error(label+" – "+btErr(e));x.step=label;throw x}}
 const btOnIBD=e=>parseIBD(e.target.value),btOnCp=e=>btCpInd(e.target.value),btOnSt=e=>btFtmsStatus(e.target.value),btOnFec=e=>parseFEC(e.target.value);
 // „Nur anzeigen“: Trainer nur mitlesen (Watt, Kadenz, Tempo), nie steuern – z. B. wenn der Garmin Edge das ERG macht.
-function btRO(){return !!S.settings.rideReadOnly}
+// Gilt nur für die laufende Fahrt: Am 31.12. war es vom Vortag noch an, und die App steuerte unbemerkt nicht.
+function btRO(){return !!(R&&R.ro)}
 // Der Tacx Flux S sendet nach dem Verbinden von selbst keine FTMS-Werte (30.12.). Deshalb der Reihe nach, bis Watt kommen:
 // FTMS mitlesen → Leistungsdienst (0x1818) → Tacx-Datenkanal → einmal Steuerung anfordern (0x00) → einmal Start (0x07). Nie Zielwatt oder Steigung.
 async function btROWake(g,sv){const id=BT.roId=(BT.roId||0)+1,t0=Date.now();const ok=()=>BT.roId===id&&btRO()&&BT.g===g&&!!BT.mode;
@@ -479,7 +481,7 @@ async function btROWake(g,sv){const id=BT.roId=(BT.roId||0)+1,t0=Date.now();cons
 function btOnCPS(e){const d=e.target.value;if(!d||d.byteLength<4)return;const f=d.getUint16(0,true);BT.p=d.getInt16(2,true);let i=4;if(f&1)i+=1;if(f&4)i+=2;if(f&16)i+=6;
   if(f&32&&i+4<=d.byteLength){const n=d.getUint16(i,true),t=d.getUint16(i+2,true),o=BT.crk;if(!o)BT.crk={n,t,at:Date.now()};else if(t!==o.t){const dn=(n-o.n)&65535,dt=((t-o.t)&65535)/1024;if(dn<20&&dt>0)BT.c=Math.round(dn/dt*60);BT.crk={n,t,at:Date.now()}}else if(Date.now()-o.at>3000)BT.c=0}
   BT.t=Date.now();btPush()}
-async function btFTMS(g){BT.chs=[];BT.crk=null;
+async function btFTMS(g){BT.chs=[];BT.crk=null;BT.roCon=btRO();
   const sv=await btStep("FTMS-Dienst",()=>g.getPrimaryService(FTMS_SVC));
   let gotData=false;
   try{const d=await sv.getCharacteristic(FTMS_IBD);await d.startNotifications();d.addEventListener("characteristicvaluechanged",btOnIBD);BT.chs.push(d);gotData=true}catch(e){console.warn("ibd",e)}
@@ -490,7 +492,7 @@ async function btFTMS(g){BT.chs=[];BT.crk=null;
   BT.cp=cp;BT.mode="ftms";BT.g=g;BT.conAt=Date.now();BT.wd=0;BT.fecTried=false;
   const rc=await btCp(cp,new Uint8Array([0x00]),0x00).catch(()=>0);BT.ctl=rc;await btCp(cp,new Uint8Array([0x07]),0x07).catch(()=>0);
   return gotData}
-async function btFEC(g){
+async function btFEC(g){BT.roCon=btRO();
   const sv=await btStep("Tacx-Dienst",()=>g.getPrimaryService(FEC_SVC));
   const tx=await btStep("Tacx-Daten",()=>sv.getCharacteristic(FEC_TX));
   await btStep("Tacx-Daten starten",()=>tx.startNotifications());tx.addEventListener("characteristicvaluechanged",btOnFec);BT.chs=[tx];BT.conAt=Date.now();BT.wd=0;
@@ -577,9 +579,9 @@ function beep(n,f){try{AC=AC||new (window.AudioContext||window.webkitAudioContex
 // Rampen: Aufwärmen steigt von lo nach hi, Ausfahren fällt von hi nach lo (wie im Garmin/Zwift-Export). Alle anderen Schritte: Mitte des Bereichs.
 function stepPct(s,t){if(!s)return 0;const lo=+s.lo||0,hi=+s.hi||lo;if((s.type==="warmup"||s.type==="cooldown")&&hi!==lo&&+s.dur>0){const f=Math.max(0,Math.min(1,t/(+s.dur)));return s.type==="warmup"?lo+(hi-lo)*f:hi-(hi-lo)*f}return stepMid(s)}
 function rideTarget(){if(!R)return 0;const s=R.steps[R.idx];if(!s)return 0;return stepPct(s,R.stepT)/100*S.settings.ftp*(1+R.off/100)}
-function startRide(w,date,sessionId){
-  R={erg:true,grade:0,lap:0,cfg:false,w,date:date||iso(new Date()),sessionId:sessionId||"",steps:flatten(w.steps).filter(s=>+s.dur>0),idx:0,stepT:0,el:0,run:false,off:0,smp:[],started:0};
-  R.total=R.steps.reduce((a,s)=>a+(+s.dur||0),0);rwReset();closeSheet();drawRide();
+function startRide(w,date,sessionId,ro){
+  R={ro:!!ro,erg:true,grade:0,lap:0,cfg:false,w,date:date||iso(new Date()),sessionId:sessionId||"",steps:flatten(w.steps).filter(s=>+s.dur>0),idx:0,stepT:0,el:0,run:false,off:0,smp:[],started:0};
+  R.total=R.steps.reduce((a,s)=>a+(+s.dur||0),0);rwReset();closeSheet();drawRide();if(BT.mode&&!!BT.roCon!==btRO())btRelink();
   try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>WL=l).catch(()=>{})}catch(e){}}
 // Fahrt sichern: Lädt das iPad/Bluefy die Seite mitten in der Fahrt neu (30.12. nach 33 min), geht sie danach weiter.
 // Nur auf dem Gerät (localStorage), alle 5 s: Stand (RK) + Messwerte in Blöcken zu 60 s (RK+"_s"+n). Weg, sobald die Fahrt gespeichert oder verworfen ist.
@@ -590,7 +592,7 @@ function rideSave(life){if(!R||!R.el)return;try{if(typeof actingAs==="function"&
   R.did=R.did||("d"+Date.now().toString(36));
   for(let b=R.sb||0;b*60<R.smp.length;b++){localStorage.setItem(RK+"_s"+b,JSON.stringify(R.smp.slice(b*60,b*60+60).map(x=>[x.t,x.p,x.c,x.v,x.h,x.a,x.d])));R.sb=b}
   if((R.lg||[]).length!==R.sl){R.sl=(R.lg||[]).length;localStorage.setItem(RK+"_l",JSON.stringify(R.lg||[]))}
-  localStorage.setItem(RK,JSON.stringify({o:rideOwner(),ts:Date.now(),n:R.smp.length,date:R.date,sid:R.sessionId,idx:R.idx,stepT:R.stepT,el:R.el,run:!!R.run,off:R.off,erg:R.erg,grade:R.grade,lap:R.lap,t0:R.t0||"",did:R.did,rs:R.rs||[],life:life||R.life||"",up:Math.round(performance.now()/1000)}))
+  localStorage.setItem(RK,JSON.stringify({o:rideOwner(),ts:Date.now(),n:R.smp.length,date:R.date,sid:R.sessionId,idx:R.idx,stepT:R.stepT,el:R.el,run:!!R.run,off:R.off,erg:R.erg,ro:!!R.ro,grade:R.grade,lap:R.lap,t0:R.t0||"",did:R.did,rs:R.rs||[],life:life||R.life||"",up:Math.round(performance.now()/1000)}))
   }catch(e){if(!R.sErr){R.sErr=1;rlog("SE",btErr(e).slice(0,40))}}}
 // Nach dem Start der App: gesicherte Fahrt wieder öffnen. War sie bis vor höchstens 10 min am Laufen, läuft die Uhr mit der verpassten Zeit weiter
 // (ohne erfundene Messwerte), sonst steht sie auf Pause. Jeder Neustart kommt ins Fahrt-Protokoll (restarts).
@@ -599,10 +601,10 @@ function rideResume(){let m=null;try{m=JSON.parse(localStorage.getItem(RK)||"nul
     const gap=Math.max(0,Math.round((Date.now()-m.ts)/1000));if(m.o!==rideOwner()||gap>12*3600){rideSaveClear();return}
     const w=JSON.parse(localStorage.getItem(RK+"_w")),smp=[];
     for(let b=0;b*60<m.n;b++)JSON.parse(localStorage.getItem(RK+"_s"+b)||"[]").forEach(x=>smp.push({t:x[0],p:x[1],c:x[2],v:x[3],h:x[4],a:x[5],d:x[6]}));
-    const rs=(m.rs||[]).concat([{at:new Date().toISOString(),el:m.el,gap,run:m.run,life:m.life||"keins (Seite ohne Vorwarnung beendet)",up:m.up,world:rwOn(),ro:btRO()}]).slice(-20);
+    const rs=(m.rs||[]).concat([{at:new Date().toISOString(),el:m.el,gap,run:m.run,life:m.life||"keins (Seite ohne Vorwarnung beendet)",up:m.up,world:rwOn(),ro:!!m.ro}]).slice(-20);
     // Startet die Seite ständig neu, nicht wieder von selbst öffnen
     if(rs.filter(x=>Date.now()-Date.parse(x.at)<300000).length>3&&!confirm("Die Seite wurde mehrmals kurz hintereinander neu geladen. Gesicherte Fahrt wieder öffnen?")){localStorage.setItem(RK,JSON.stringify({...m,run:false,rs:[]}));return}
-    startRide(w,m.date,m.sid);Object.assign(R,{idx:m.idx,stepT:m.stepT,el:m.el,off:m.off,erg:m.erg,grade:m.grade,lap:m.lap,t0:m.t0,did:m.did,smp,rs,sw:true,sb:Math.max(0,Math.floor((m.n-1)/60))});
+    startRide(w,m.date,m.sid,m.ro);Object.assign(R,{idx:m.idx,stepT:m.stepT,el:m.el,off:m.off,erg:m.erg,grade:m.grade,lap:m.lap,t0:m.t0,did:m.did,smp,rs,sw:true,sb:Math.max(0,Math.floor((m.n-1)/60))});
     try{R.lg=JSON.parse(localStorage.getItem(RK+"_l")||"[]")}catch(e){R.lg=[]}
     const d=smp.length?smp[smp.length-1].d||0:0;RW.d=d;rlog("RL",gap);
     const go=m.run&&gap<=600;if(go){let g=gap;while(g>0&&R.idx<R.steps.length){const left=(+R.steps[R.idx].dur||0)-R.stepT,k=Math.min(g,left);R.el+=k;R.stepT+=k;g-=k;if(R.stepT>=(+R.steps[R.idx].dur||0)){R.idx++;R.stepT=0;R.lap=R.smp.length}}}
@@ -616,7 +618,7 @@ window.addEventListener("pageshow",()=>{if(R)R.life=""});
 document.addEventListener("visibilitychange",()=>{if(R){if(!/verlassen/.test(R.life||"")||!document.hidden)R.life=document.hidden?"Hintergrund":"";rlog("V",document.hidden?0:1);rideSave()}});
 window.addEventListener("error",e=>{if(R)rlog("JE",String(e.message||"").slice(0,80)+" @"+(e.lineno||0))});
 window.addEventListener("unhandledrejection",e=>{if(R)rlog("JP",btErr(e.reason).slice(0,80))});
-// Fahrt-Protokoll zur Fehlersuche: Befehle (W), Trainer-Antworten (A: 1 = ok, 0 = keine, 2–5 = abgelehnt), Fehler (E), Lücken (G, Sek.), Fremdsteuerung (F), Steuerung verloren (L), Trennung (X), Daten neu angemeldet (N), von Hand neu verbunden (M), Seite neu geladen (RL, Sek. Lücke), Hintergrund/Vordergrund (V 0/1), Skriptfehler (JE, JP),
+// Fahrt-Protokoll zur Fehlersuche: Befehle (W), Trainer-Antworten (A: 1 = ok, 0 = keine, 2–5 = abgelehnt), Fehler (E), Lücken (G, Sek.), Fremdsteuerung (F), Steuerung verloren (L), Trennung (X), Daten neu angemeldet (N), von Hand neu verbunden (M), Seite neu geladen (RL, Sek. Lücke), Hintergrund/Vordergrund (V 0/1), Skriptfehler (JE, JP), „Nur anzeigen“ an/aus (RO 1/0),
 // dazu alle 5 s Ø Watt, Ø Kadenz, Ziel, Ø Puls (0 = kein Signal), Ø Tempo km/h. Wird jede Minute und beim Beenden als ridediag/<id> gespeichert, auch wenn die Fahrt verworfen wird.
 function rlog(k,v){if(R){R.lg=R.lg||[];if(R.lg.length<1500)R.lg.push([R.el,k,v])}}
 function rideDiagSave(){if(!R||!S.db||!R.el)return;R.did=R.did||("d"+Date.now().toString(36));const tr=[];for(let i=0;i<R.smp.length;i+=5){const a=R.smp.slice(i,i+5);tr.push([i,Math.round(a.reduce((x,y)=>x+y.p,0)/a.length),Math.round(a.reduce((x,y)=>x+y.c,0)/a.length),a[0].t||0,Math.round(rideAvg(a,"h",1)),Math.round(rideAvg(a,"v")*10)/10])}
@@ -720,6 +722,7 @@ function drawRide(finished){
   let box=document.getElementById("ride");if(!box){root.innerHTML='<div id="ride"></div>';box=root.firstChild}const st=box.scrollTop;
   box.innerHTML=`<div class="rw${world?" wide":""}">
     <div class="rtop"><h2>${esc(R.w.name)}</h2><div style="display:flex;gap:6px"><button class="btn sm ghost" data-r="world">${rwOn()?"🌄 Strecke an":"🌄 Strecke aus"}</button><button class="btn sm ghost" data-r="fields">⚙ Anzeige</button><button class="iconbtn" data-r="close" aria-label="Schließen">✕</button></div></div>
+    ${btRO()&&!done?`<div class="rro"><b>👁 NUR ANZEIGEN</b><span>Die App steuert den Trainer nicht, kein ERG. Zum Steuern „Nur anzeigen“ ausschalten.</span></div>`:""}
     ${R.back?`<div class="rwarn">Die Seite wurde neu geladen, deine Fahrt ist gesichert (Stand ${mmss(R.back.el)}). ${done?"":R.back.go?"Die Uhr läuft weiter.":"Zum Fortsetzen „Weiter“ tippen."}${!done&&!BT.mode?" Für die Werte bitte „Trainer verbinden“ tippen.":""}</div>`:""}
     ${nobt?`<div class="banner">${btWhy()}</div>`:
     `<div class="rconn"><button class="btn sm ${BT.mode?"ghost":""}" data-r="trainer">${BT.mode?"✓ Trainer":BT.dev?"↻ Trainer neu verbinden":"Trainer verbinden"}</button><button class="btn sm ghost" data-r="hr">${BT.hrDev?"✓ Puls":"Pulsgurt (optional)"}</button>${btRO()?"":`<button class="btn sm ${R.erg?"":"ghost"}" data-r="erg">${R.erg?"ERG an":"ERG aus"}</button>`}<button class="btn sm ${btRO()?"":"ghost"}" data-r="ro">${btRO()?"👁 Nur anzeigen: an":"👁 Nur anzeigen: aus"}</button></div>
@@ -746,7 +749,7 @@ function drawRide(finished){
   on("plus",()=>{if(R.erg)R.off=Math.min(20,R.off+5);else R.grade=Math.min(15,R.grade+1);btApply();drawRide()});
   on("erg",()=>{R.erg=!R.erg;btApply();drawRide()});
   on("ro",()=>{if(BT.relink||BT.rc)return;const v=!btRO();if(BT.mode&&!confirm(v?"Die App gibt die Steuerung ab und verbindet den Trainer kurz neu. Weiter?":"Die App übernimmt die Steuerung des Trainers. Steuert gerade ein Edge? Weiter?"))return;
-    R.erg=true;saveSettings({...S.settings,rideReadOnly:v});if(BT.mode)btRelink();else drawRide()});
+    R.erg=true;R.ro=v;rlog("RO",v?1:0);rideSave();if(BT.mode)btRelink();else drawRide()});
   on("fields",()=>{R.cfg=!R.cfg;drawRide()});
   {const ab=root.querySelector('[data-r="abl"]');if(ab)ab.ontoggle=()=>{R.abl=ab.open}}
   on("world",()=>{saveSettings({...S.settings,rideWorld:!rwOn()});drawRide()});rwBind(root,on);
